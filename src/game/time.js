@@ -12,3 +12,16 @@ export function addDays(date, days) {
   d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);
 }
+
+// The moment the next game day starts (midnight in the timezone), as a Date.
+export function nextReset(now = new Date(), timezone = 'Europe/Madrid') {
+  const today = gameDate(now, timezone);
+  // binary search, in whole seconds, for the first second of the next day
+  let lo = Math.floor(now.getTime() / 1000);
+  let hi = lo + 27 * 3600; // a day can be 25h long around DST changes
+  while (hi - lo > 1) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (gameDate(new Date(mid * 1000), timezone) === today) lo = mid; else hi = mid;
+  }
+  return new Date(hi * 1000);
+}

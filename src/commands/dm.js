@@ -1,6 +1,7 @@
 import { SlashCommandBuilder } from 'discord.js';
 import { dmGive, dmTake, isCoins, searchItemNames } from '../game/inventory.js';
 import { formatCoins } from '../game/money.js';
+import { resetAction } from '../game/gather.js';
 import { requireDm } from './util.js';
 
 const target = (o) => o.setName('player').setDescription('Which player').setRequired(true);
@@ -14,7 +15,10 @@ export const data = new SlashCommandBuilder()
   .addSubcommand((s) => s.setName('give').setDescription('Give a player items or gold (e.g. session loot)')
     .addUserOption(target).addStringOption(item).addStringOption(amount))
   .addSubcommand((s) => s.setName('take').setDescription('Take items or gold from a player')
-    .addUserOption(target).addStringOption(item).addStringOption(amount));
+    .addUserOption(target).addStringOption(item).addStringOption(amount))
+  .addSubcommand((s) => s.setName('reset-action')
+    .setDescription("Give a player back today's action (undoes a gather and takes the item back)")
+    .addUserOption(target));
 
 const show = (r) => (r.item.name === 'Coins' ? formatCoins(r.qty) : `${r.qty} ${r.item.name}`);
 const showTotal = (r) => (r.item.name === 'Coins' ? formatCoins(r.total) : `${r.total} ${r.item.name}`);
@@ -23,6 +27,11 @@ export async function execute(interaction, { db, config }) {
   requireDm(interaction, config);
   const sub = interaction.options.getSubcommand();
   const user = interaction.options.getUser('player');
+  if (sub === 'reset-action') {
+    resetAction(db, user.id, { timezone: config.timezone });
+    await interaction.reply(`${interaction.user} gave ${user} back today's action.`);
+    return;
+  }
   const itemName = interaction.options.getString('item');
   const amt = interaction.options.getString('amount');
   const r = sub === 'give' ? dmGive(db, user.id, itemName, amt) : dmTake(db, user.id, itemName, amt);
