@@ -44,4 +44,8 @@ test/                 tests against a temporary database
 
 ## Inviting the bot
 
-In the Developer Portal: OAuth2 > URL Generator, tick `bot` and `applications.commands`, then under bot permissions tick Send Messages, Send Polls and Read Message History. Open the generated link and pick your server.
+Open this link (put your `CLIENT_ID` in it) and pick your server:
+
+`https://discord.com/oauth2/authorize?client_id=YOUR_CLIENT_ID&scope=bot%20applications.commands&permissions=562949953489920`
+
+That grants View Channels, Send Messages, Read Message History and Send Polls. If `npm run deploy-commands` says "Missing Access", the bot isn't in the server yet or was invited without `applications.commands`.
