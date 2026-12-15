@@ -1,0 +1,66 @@
+import { GameError } from './errors.js';
+
+export function getPlayer(db, discordId) {
+  return db.prepare('SELECT * FROM players WHERE discord_id = ?').get(discordId) ?? null;
+}
+
+export function requirePlayer(db, discordId, who = 'You') {
+  const player = getPlayer(db, discordId);
+  if (!player) {
+    throw new GameError(who === 'You'
+      ? "You're not registered yet. Use `/register` first."
+      : `${who} isn't registered yet.`);
+  }
+  return player;
+}
+
+export function registerPlayer(db, { discordId, name }) {
+  if (getPlayer(db, discordId)) throw new GameError("You're already registered.");
+  db.prepare('INSERT INTO players (discord_id, name) VALUES (?, ?)').run(discordId, name);
+  return getPlayer(db, discordId);
+}
+
+function checkSheetUrl(url) {
+  if (!url) return null;
+  let parsed;
+  try { parsed = new URL(url); } catch { parsed = null; }
+  if (!parsed || !['http:', 'https:'].includes(parsed.protocol)) {
+    throw new GameError('The sheet link must be a full web address starting with https://');
+  }
+  return parsed.toString();
+}
+
+export function listCharacters(db, playerId) {
+  return db.prepare('SELECT * FROM characters WHERE player_id = ? ORDER BY name').all(playerId);
+}
+
+function findCharacter(db, playerId, name) {
+  return db.prepare('SELECT * FROM characters WHERE player_id = ? AND lower(name) = lower(?)')
+    .get(playerId, name.trim());
+}
+
+export function addCharacter(db, discordId, { name, sheetUrl }) {
+  const player = requirePlayer(db, discordId);
+  const clean = name.trim();
+  if (!clean) throw new GameError('Your character needs a name.');
+  if (findCharacter(db, player.id, clean)) throw new GameError(`You already have a character called ${clean}.`);
+  const url = checkSheetUrl(sheetUrl);
+  db.prepare('INSERT INTO characters (player_id, name, sheet_url) VALUES (?, ?, ?)').run(player.id, clean, url);
+  return findCharacter(db, player.id, clean);
+}
+
+export function updateCharacterSheet(db, discordId, { name, sheetUrl }) {
+  const player = requirePlayer(db, discordId);
+  const character = findCharacter(db, player.id, name);
+  if (!character) throw new GameError(`You don't have a character called ${name}.`);
+  db.prepare('UPDATE characters SET sheet_url = ? WHERE id = ?').run(checkSheetUrl(sheetUrl), character.id);
+  return findCharacter(db, player.id, name);
+}
+
+export function removeCharacter(db, discordId, name) {
+  const player = requirePlayer(db, discordId);
+  const character = findCharacter(db, player.id, name);
+  if (!character) throw new GameError(`You don't have a character called ${name}.`);
+  db.prepare('DELETE FROM characters WHERE id = ?').run(character.id);
+  return character;
+}

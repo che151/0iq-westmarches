@@ -17,6 +17,17 @@ Needs Node.js 22.9 or newer.
 
 `npm test` runs the tests. They need no Discord token.
 
+## Commands so far
+
+| Command | Who | What it does |
+| --- | --- | --- |
+| `/register` | Anyone | Join the game |
+| `/character add / sheet / list / remove` | Players | Manage your characters and their sheet links |
+| `/inventory [search]` | Players | Your items and gold; search by type (`gem`, `ores`, `herb`...) or name |
+| `/dm give` / `/dm take` | DMs | Give or take items or gold, e.g. session loot. Gold amounts: `3 gp 5 sp`, `250 cp`, or `3` for 3 gp |
+
+DMs are members with the role named in `DM_ROLE_NAME` (default `DM`), or server admins.
+
 ## How the code is laid out
 
 ```
