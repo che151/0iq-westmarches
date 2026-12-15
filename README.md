@@ -7,7 +7,7 @@ Discord bot for our West Marches campaign: one downtime action per player per da
 
 ## Running it
 
-Needs Node.js 22.9 or newer.
+Needs Node.js 22.13 or newer (any later version, including 26, works). The database uses Node's built-in SQLite, so nothing needs compiling; on Node 22–24 you may see an "ExperimentalWarning: SQLite" line at startup, which is harmless.
 
 1. `npm install`
 2. Copy `.env.example` to `.env` and fill in `DISCORD_TOKEN`, `CLIENT_ID` and `GUILD_ID`. **Never commit `.env` or share the token.** On a hosting site, put these in its secrets/environment settings instead.

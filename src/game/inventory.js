@@ -1,6 +1,7 @@
 import { GameError } from './errors.js';
 import { parseCoins } from './money.js';
 import { requirePlayer } from './players.js';
+import { transaction } from '../db/index.js';
 
 const COIN_NAMES = new Set(['coins', 'coin', 'gold', 'money', 'gp']);
 
@@ -88,21 +89,21 @@ function parseAmount(itemName, amount) {
 }
 
 export function dmGive(db, targetDiscordId, itemName, amount) {
-  return db.transaction(() => {
+  return transaction(db, () => {
     const player = requirePlayer(db, targetDiscordId, 'That player');
     const item = findItem(db, itemName);
     const qty = parseAmount(itemName, amount);
     addItem(db, player.id, item.id, qty);
     return { player, item, qty, total: getQty(db, player.id, item.id) };
-  })();
+  });
 }
 
 export function dmTake(db, targetDiscordId, itemName, amount) {
-  return db.transaction(() => {
+  return transaction(db, () => {
     const player = requirePlayer(db, targetDiscordId, 'That player');
     const item = findItem(db, itemName);
     const qty = parseAmount(itemName, amount);
     removeItem(db, player.id, item.id, qty);
     return { player, item, qty, total: getQty(db, player.id, item.id) };
-  })();
+  });
 }

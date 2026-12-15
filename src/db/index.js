@@ -1,13 +1,28 @@
-import Database from 'better-sqlite3';
+// Uses Node's built-in SQLite (node:sqlite), so there is nothing to compile on install.
+import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 
-// Opens an existing database. Build one first with `npm run build-db`.
 export function openDb(path, { mustExist = true } = {}) {
   if (mustExist && path !== ':memory:' && !fs.existsSync(path)) {
     throw new Error(`No database at ${path}. Run \`npm run build-db\` to create it.`);
   }
-  const db = new Database(path);
-  db.pragma('foreign_keys = ON');
-  db.pragma('journal_mode = WAL');
+  const db = new DatabaseSync(path);
+  db.exec('PRAGMA foreign_keys = ON');
+  db.exec('PRAGMA journal_mode = WAL');
   return db;
+}
+
+// Runs fn inside a transaction: every change in it happens, or none do.
+// Nested calls join the outer transaction.
+export function transaction(db, fn) {
+  if (db.isTransaction) return fn();
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const result = fn();
+    db.exec('COMMIT');
+    return result;
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
 }
