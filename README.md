@@ -1,0 +1,36 @@
+# 0iq Westmarches bot
+
+Discord bot for our West Marches campaign: one downtime action per player per day (gather or craft), personal inventories, and a shared hub fund that players vote to spend on buildings and upgrades.
+
+- Database design: https://claude.ai/artifact/F8VYx6QEAoey2uZXpABuxr
+- Build plan: https://claude.ai/artifact/HePMtN2cS5xMGGuYR5JabT
+
+## Running it
+
+Needs Node.js 22.9 or newer.
+
+1. `npm install`
+2. Copy `.env.example` to `.env` and fill in `DISCORD_TOKEN`, `CLIENT_ID` and `GUILD_ID`. **Never commit `.env` or share the token.** On a hosting site, put these in its secrets/environment settings instead.
+3. `npm run build-db` creates `westmarches.db` with all items, gather tables and recipes (only once; it won't overwrite an existing database).
+4. `npm run deploy-commands` registers the slash commands on your server (again whenever commands change).
+5. `npm start`
+
+`npm test` runs the tests. They need no Discord token.
+
+## How the code is laid out
+
+```
+db/schema.sql         the tables
+db/data/*.tsv         items, the d100 forage/mining tables and recipes (open in any spreadsheet)
+scripts/build-db.js   builds the database from db/
+scripts/deploy-commands.js
+src/index.js          starts the bot
+src/commands/         one file per slash command: reads input, calls src/game, replies. No rules here.
+src/game/             all game rules (one action a day, crafting, the hub...)
+src/db/               database connection
+test/                 tests against a temporary database
+```
+
+## Inviting the bot
+
+In the Developer Portal: OAuth2 > URL Generator, tick `bot` and `applications.commands`, then under bot permissions tick Send Messages, Send Polls and Read Message History. Open the generated link and pick your server.
