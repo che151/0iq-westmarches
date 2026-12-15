@@ -3,6 +3,7 @@ import { clock, config, requireConfig } from './config.js';
 import { openDb } from './db/index.js';
 import { commands } from './commands/index.js';
 import { GameError } from './game/errors.js';
+import { deliverCrafts } from './game/actions.js';
 
 requireConfig('token');
 const db = openDb(config.dbPath);
@@ -10,8 +11,23 @@ const byName = new Map(commands.map((c) => [c.data.name, c]));
 
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 
+// Every minute: deliver crafts whose day has come, and tell their owners by DM.
+async function deliveryTick() {
+  try {
+    for (const d of deliverCrafts(db, { now: new Date(), ...clock })) {
+      const user = await client.users.fetch(d.discord_id).catch(() => null);
+      await user?.send(`📦 Your **${d.recipe_name}** is finished: +${d.output_qty} ${d.output_name}. ` +
+        'Your daily action is free again.').catch(() => {}); // they may have DMs closed
+    }
+  } catch (err) {
+    console.error('Craft delivery failed:', err);
+  }
+}
+
 client.once(Events.ClientReady, (c) => {
   console.log(`Logged in as ${c.user.tag}`);
+  deliveryTick();
+  setInterval(deliveryTick, 60 * 1000);
 });
 
 client.on(Events.InteractionCreate, async (interaction) => {
