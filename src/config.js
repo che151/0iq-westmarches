@@ -7,8 +7,12 @@ export const config = {
   guildId: env.GUILD_ID,
   dbPath: env.DB_PATH || './westmarches.db',
   timezone: env.TIMEZONE || 'Europe/Madrid',
+  resetHour: Number(env.DAY_RESET_HOUR ?? 7), // the daily action resets at this hour (0-23)
   dmRoleName: env.DM_ROLE_NAME || 'DM',
 };
+
+// What the game rules need to know about time
+export const clock = { timezone: config.timezone, resetHour: config.resetHour };
 
 export function requireConfig(...keys) {
   const missing = keys.filter((k) => !config[k]);

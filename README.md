@@ -24,6 +24,9 @@ Needs Node.js 22.13 or newer (any later version, including 26, works). The datab
 | `/register` | Anyone | Join the game |
 | `/character add / sheet / list / remove` | Players | Manage your characters and their sheet links |
 | `/inventory [search]` | Players | Your items and gold; search by type (`gem`, `ores`, `herb`...) or name |
+| `/gather forage` / `/gather mining` | Players | Use today's action: roll d100 on the table and get that item. A 100 pings the DMs for a secret discovery |
+| `/status` | Players | Whether your action is free today, and how long until the next one. The day resets at `DAY_RESET_HOUR` (default 7:00) in `TIMEZONE` |
+| `/dm reset-action` | DMs | Give a player back today's action (takes the gathered item back) |
 | `/dm give` / `/dm take` | DMs | Give or take items or gold, e.g. session loot. Gold amounts: `3 gp 5 sp`, `250 cp`, or `3` for 3 gp |
 
 DMs are members with the role named in `DM_ROLE_NAME` (default `DM`), or server admins.
