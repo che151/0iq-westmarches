@@ -1,0 +1,73 @@
+name	category	output	output_qty	days	requires	inputs
+Smelt Copper Ore	smelting	Copper Ingot	1	1	Forge + Smith's Tools	2 Copper Ore
+Smelt Tin Ore	smelting	Tin Ingot	1	1	Forge + Smith's Tools	2 Tin Ore
+Smelt Iron Ore	smelting	Iron Ingot	1	1	Forge + Smith's Tools	2 Iron Ore
+Smelt Lead Ore	smelting	Lead Ingot	1	1	Forge + Smith's Tools	2 Lead Ore
+Smelt Zinc Ore	smelting	Zinc Ingot	1	1	Forge + Smith's Tools	2 Zinc Ore
+Smelt Silver Ore	smelting	Silver Ingot	1	1	Forge + Smith's Tools	2 Silver Ore
+Smelt Gold Ore	smelting	Gold Ingot	1	1	Forge + Smith's Tools	2 Gold Ore
+Smelt Cobalt Ore	smelting	Cobalt Ingot	1	1	Forge + Smith's Tools	2 Cobalt Ore
+Smelt Nickel Ore	smelting	Nickel Ingot	1	1	Forge + Smith's Tools	2 Nickel Ore
+Smelt Electrum Ore	smelting	Electrum Ingot	1	1	Forge + Smith's Tools	2 Electrum Ore
+Smelt Deep Iron Ore	smelting	Deep Iron Ingot	1	2	Forge + Smith's Tools	2 Deep Iron Ore
+Smelt Black Iron Ore	smelting	Black Iron Ingot	1	2	Forge + Smith's Tools	2 Black Iron Ore
+Smelt Red Iron Ore	smelting	Red Iron Ingot	1	2	Forge + Smith's Tools	2 Red Iron Ore
+Smelt Mithral Ore	smelting	Mithral Ingot	1	3	Forge + Smith's Tools	3 Mithral Ore
+Smelt Adamantine Ore	smelting	Adamantine Ingot	1	4	Forge + Smith's Tools	3 Adamantine Ore
+Smelt Frostsilver Ore	smelting	Frostsilver Ingot	1	3	Forge + Smith's Tools	3 Frostsilver Ore
+Smelt Stormsilver Ore	smelting	Stormsilver Ingot	1	3	Forge + Smith's Tools	3 Stormsilver Ore
+Smelt Ghoststeel Ore	smelting	Ghoststeel Ingot	1	3	Forge + Smith's Tools	3 Ghoststeel Ore
+Smelt Dragonsteel Ore	smelting	Dragonsteel Ingot	1	5	Forge + Smith's Tools	4 Dragonsteel Ore
+Smelt Ancient Dragonsteel	smelting	Ancient Dragonsteel Ingot	1	7	Forge + Smith's Tools	4 Ancient Dragonsteel
+Bronze Ingot	alloy	Bronze Ingot	2	1		2 Copper Ingot; 1 Tin Ingot
+Brass Ingot	alloy	Brass Ingot	2	1		2 Copper Ingot; 1 Zinc Ingot
+Steel Ingot	alloy	Steel Ingot	2	2		2 Iron Ingot; 1 Coal
+Hardened Steel Ingot	alloy	Hardened Steel Ingot	2	2		2 Steel Ingot; 1 Nickel Ingot; 1 Coal
+Silvered Steel Ingot	alloy	Silvered Steel Ingot	2	2		2 Steel Ingot; 1 Silver Ingot
+Wooden Plank	processing	Wooden Plank	4	1	Carpenter's Tools	1 Log
+Heartwood Plank	processing	Heartwood Plank	2	2	Carpenter's Tools	1 Heartwood Branch
+Leather	processing	Leather	1	1	Leatherworker's Tools	2 Animal Hide
+Reinforced Leather	processing	Reinforced Leather	2	2		2 Leather; 1 Iron Ingot
+Drake Leather	processing	Drake Leather	1	2		2 Drake Hide; 1 Pine Resin
+Spider Silk Thread	processing	Spider Silk Thread	1	1		2 Giant Spider Silk
+Strong Cloth	processing	Strong Cloth	2	1		2 Ironweed; 1 Spider Silk Thread
+Prepared Drake Scale Plate	monster	Prepared Drake Scale Plate	1	1		3 Shed Drake Scale
+Ancient Scale Plate	monster	Ancient Scale Plate	1	2		2 Ancient Drake Scale
+Prepared Dragonbone	monster	Prepared Dragonbone	1	2		2 Dragonbone Fragment
+Basilisk Scale Plate	monster	Basilisk Scale Plate	1	2		3 Basilisk Shed Scale
+Carapace Plate	monster	Carapace Plate	1	1		2 Giant Scorpion Carapace
+Cut Quartz	gem_cutting	Cut Quartz	1	1	Jeweler's Tools	1 Quartz
+Cut Amethyst	gem_cutting	Cut Amethyst	1	1	Jeweler's Tools	1 Amethyst
+Cut Garnet	gem_cutting	Cut Garnet	1	1	Jeweler's Tools	1 Garnet
+Cut Jade	gem_cutting	Cut Jade	1	1	Jeweler's Tools	1 Jade
+Cut Onyx	gem_cutting	Cut Onyx	1	1	Jeweler's Tools	1 Onyx
+Cut Moonstone	gem_cutting	Cut Moonstone	1	1	Jeweler's Tools	1 Moonstone
+Cut Fire Opal	gem_cutting	Cut Fire Opal	1	1	Jeweler's Tools	1 Fire Opal
+Cut Aquamarine	gem_cutting	Cut Aquamarine	1	1	Jeweler's Tools	1 Aquamarine
+Cut Ruby	gem_cutting	Cut Ruby	1	2	Jeweler's Tools	1 Ruby
+Cut Sapphire	gem_cutting	Cut Sapphire	1	2	Jeweler's Tools	1 Sapphire
+Cut Emerald	gem_cutting	Cut Emerald	1	2	Jeweler's Tools	1 Emerald
+Cut Star Sapphire	gem_cutting	Cut Star Sapphire	1	2	Jeweler's Tools	1 Star Sapphire
+Cut Diamond	gem_cutting	Cut Diamond	1	3	Jeweler's Tools	1 Diamond
+Cut Black Diamond	gem_cutting	Cut Black Diamond	1	3	Jeweler's Tools	1 Black Diamond
+Cut Dragon Diamond	gem_cutting	Cut Dragon Diamond	1	3	Jeweler's Tools	1 Dragon Diamond
+Cut Prismatic Diamond	gem_cutting	Cut Prismatic Diamond	1	4	Jeweler's Tools	1 Prismatic Diamond
+Cut Astral Diamond	gem_cutting	Cut Astral Diamond	1	5	Jeweler's Tools	1 Astral Diamond
+Cut Dragonstone	gem_cutting	Cut Dragonstone	1	2	Jeweler's Tools	1 Dragonstone
+Refined Fire Crystal	crystal	Refined Fire Crystal	1	2	Arcana proficiency	2 Elemental Fire Crystal
+Refined Frost Crystal	crystal	Refined Frost Crystal	1	2	Arcana proficiency	2 Elemental Frost Crystal
+Refined Storm Crystal	crystal	Refined Storm Crystal	1	2	Arcana proficiency	2 Elemental Storm Crystal
+Refined Earth Crystal	crystal	Refined Earth Crystal	1	2	Arcana proficiency	2 Elemental Earth Crystal
+Refined Acid Crystal	crystal	Refined Acid Crystal	1	2	Arcana proficiency	2 Elemental Acid Crystal
+Refined Mana Crystal	crystal	Refined Mana Crystal	1	3	Arcana proficiency	3 Mana Crystal Fragment
+Pure Mana Core	crystal	Pure Mana Core	1	5	Arcana proficiency	2 Refined Mana Crystal; 1 Pure Mana Crystal
+Weapon Blade	component	Weapon Blade	1	2		2 Steel Ingot
+Reinforced Weapon Blade	component	Reinforced Weapon Blade	1	3		2 Hardened Steel Ingot; 1 Steel Ingot
+Armor Plate	component	Armor Plate	1	2		3 Steel Ingot
+Reinforced Armor Plate	component	Reinforced Armor Plate	1	3		2 Hardened Steel Ingot; 1 Steel Ingot
+Weapon Handle	component	Weapon Handle	2	1		1 Wooden Plank; 1 Leather
+Bow Frame	component	Bow Frame	1	2		2 Wooden Plank; 1 Strong Cloth
+Magical Weapon Core	component	Magical Weapon Core	1	3		1 Refined Mana Crystal; 1 Silver Ingot; 1 Cut Quartz
+Magical Armor Core	component	Magical Armor Core	1	3		1 Refined Mana Crystal; 2 Silver Ingot; 1 Cut Moonstone
+Draconic Weapon Core	component	Draconic Weapon Core	1	4		1 Prepared Dragonbone; 1 Refined Mana Crystal; 1 Cut Dragonstone
+Draconic Armor Core	component	Draconic Armor Core	1	4		2 Prepared Drake Scale Plate; 1 Refined Mana Crystal; 1 Prepared Dragonbone

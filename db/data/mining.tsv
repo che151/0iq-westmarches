@@ -1,0 +1,101 @@
+roll	name	type	rarity	description
+01	Coal	stone	Common	Fuel, smithing
+02	Limestone	stone	Common	Building material
+03	Sandstone	stone	Common	Construction
+04	Granite	stone	Common	Strong building stone
+05	Slate	stone	Common	Roofing, tablets
+06	Flint	stone	Common	Tools, fire starting
+07	Clay Deposit	stone	Common	Pottery
+08	Quartz	gem	Common	Jewelry, basic alchemy
+09	Iron Ore	ore	Common	Weapons and armor
+10	Copper Ore	ore	Common	Coins, tools, crafting
+11	Tin Ore	ore	Common	Used with copper for bronze
+12	Lead Ore	ore	Common	Weights, construction
+13	Zinc Ore	ore	Common	Metalworking
+14	Sulfur	stone	Common	Alchemy
+15	Rock Salt	stone	Common	Food preservation
+16	Chalk	stone	Common	Marking and construction
+17	Marble	stone	Common	Statues and expensive construction
+18	Obsidian	stone	Common	Sharp tools, decoration
+19	Red Quartz	gem	Common	Jewelry
+20	Smoky Quartz	gem	Common	Jewelry
+21	Amethyst	gem	Uncommon	Jewelry, magical components
+22	Citrine	gem	Uncommon	Jewelry
+23	Garnet	gem	Uncommon	Jewelry
+24	Jade	gem	Uncommon	Jewelry and carvings
+25	Agate	gem	Uncommon	Jewelry
+26	Jasper	gem	Uncommon	Decorative stone
+27	Onyx	gem	Uncommon	Jewelry, dark magic components
+28	Moonstone	gem	Uncommon	Magical crafting
+29	Bloodstone	gem	Uncommon	Alchemy, ritual components
+30	Amber Pocket	gem	Uncommon	Jewelry, alchemy
+31	Silver Ore	ore	Uncommon	Weapons, jewelry, coins
+32	Electrum Ore	ore	Uncommon	Valuable metal
+33	Cobalt Ore	ore	Uncommon	Strong alloys, blue pigment
+34	Nickel Ore	ore	Uncommon	Metal alloys
+35	Deep Iron Ore	ore	Uncommon	Better-quality weapons
+36	Black Iron Ore	ore	Uncommon	Heavy armor and weapons
+37	Red Iron Ore	ore	Uncommon	Holds heat unusually well
+38	Dragonstone	gem	Uncommon	Draconic crafting
+39	Fire Opal	gem	Uncommon	Fire-related alchemy
+40	Aquamarine	gem	Uncommon	Jewelry, water magic
+41	Peridot	gem	Uncommon	Jewelry, nature magic
+42	Black Pearl	gem	Uncommon	Valuable magical component
+43	Crystal Geode	crystal	Uncommon	Contains random crystals
+44	Pyrite	gem	Uncommon	Looks suspiciously like gold 😂
+45	Ancient Bronze	ore	Uncommon	Usually found in old ruins
+46	Dwarven Steel Scrap	ore	Uncommon	Can be reforged
+47	Dragonbone Fossil	monster part	Uncommon	Crafting and research
+48	Petrified Dragon Eggshell	monster part	Uncommon	Draconic alchemy
+49	Glowing Crystal	crystal	Uncommon	Produces dim light
+50	Mana Crystal Fragment	crystal	Uncommon	Magical crafting
+51	Gold Ore	ore	Rare	Coins, jewelry
+52	Platinum Ore	ore	Rare	Extremely valuable metal
+53	Sapphire	gem	Rare	Jewelry, cold/water magic
+54	Ruby	gem	Rare	Jewelry, fire magic
+55	Emerald	gem	Rare	Jewelry, nature magic
+56	Large Amethyst	gem	Rare	Magical crafting
+57	Large Fire Opal	gem	Rare	Fire enchantments
+58	Star Sapphire	gem	Rare	Powerful magical component
+59	Black Sapphire	gem	Rare	Shadow-related crafting
+60	Dragon Opal	gem	Rare	Changes color near dragons
+61	Mithral Ore	ore	Rare	Lightweight weapons and armor
+62	Adamantine Ore	ore	Rare	Extremely durable equipment
+63	Cold Iron	ore	Rare	Useful against certain magical creatures
+64	Volcanic Steel Ore	ore	Rare	Holds extreme heat
+65	Frostsilver Ore	ore	Rare	Naturally cold metal
+66	Stormsilver Ore	ore	Rare	Conducts magical electricity
+67	Blood Iron	ore	Rare	Reacts strangely to blood
+68	Ghoststeel Ore	ore	Rare	Magical weapon material
+69	Deep Crystal	crystal	Rare	Psionic/magical crafting
+70	Runestone	stone	Rare	Naturally forms rune-like markings
+71	Diamond	gem	Rare	Extremely valuable; spell/crafting component
+72	Black Diamond	gem	Rare	Dark magical crafting
+73	Blue Diamond	gem	Rare	Cold/storm enchantments
+74	Red Diamond	gem	Rare	Fire enchantments
+75	Dragon Diamond	gem	Rare	Forms near ancient dragon remains
+76	Elemental Fire Crystal	crystal	Rare	Fire enchantments
+77	Elemental Frost Crystal	crystal	Rare	Cold enchantments
+78	Elemental Storm Crystal	crystal	Rare	Lightning enchantments
+79	Elemental Earth Crystal	crystal	Rare	Defensive enchantments
+80	Elemental Acid Crystal	crystal	Rare	Acid enchantments
+81	Pure Mana Crystal	crystal	Very Rare	Powerful magical crafting
+82	Celestial Silver	ore	Very Rare	Radiant/divine equipment
+83	Shadow Ore	ore	Very Rare	Absorbs nearby light
+84	Void Crystal	crystal	Very Rare	Strange magical material
+85	Dragonsteel Ore	ore	Very Rare	Legendary draconic metal
+86	Wyrmsilver	ore	Very Rare	Silver infused with dragon magic
+87	Heartstone	gem	Very Rare	Pulses faintly like a heartbeat
+88	Living Metal	ore	Very Rare	Slowly repairs small damage
+89	Ancient Mithral Vein	ore	Very Rare	Large source of mithral
+90	Ancient Adamantine Vein	ore	Very Rare	Exceptionally valuable deposit
+91	Prismatic Diamond	gem	Very Rare	Holds several elemental energies
+92	Dragonheart Crystal	crystal	Very Rare	Forms where a powerful dragon died
+93	Star-Iron	ore	Very Rare	Strange metal believed to have fallen from the sky
+94	Soul Crystal	crystal	Very Rare	Can contain magical energy
+95	Worldstone	stone	Very Rare	Ancient earth-magic material
+96	Primordial Ore	ore	Very Rare	Raw elemental metal
+97	Ancient Dragonsteel	ore	Legendary	Metal from the age of dragons
+98	Astral Diamond	gem	Legendary	Exceptionally powerful magical gemstone
+99	Dragon King's Gem	gem	Legendary	Ancient gem containing immense draconic energy
+100	???		Legendary Discovery	Roll on the Secret Mining Discovery Table 😈
