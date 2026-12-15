@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { transaction } from '../src/db/index.js';
+import { migrate } from '../src/db/migrations.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATA = path.join(ROOT, 'db', 'data');
@@ -39,6 +40,7 @@ export function buildDb(outPath) {
   try {
     db.exec('PRAGMA foreign_keys = ON');
     db.exec(fs.readFileSync(path.join(ROOT, 'db', 'schema.sql'), 'utf8'));
+    migrate(db);
 
     const ids = new Map();
     const insertItem = db.prepare(
