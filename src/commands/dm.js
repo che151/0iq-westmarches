@@ -23,12 +23,12 @@ export const data = new SlashCommandBuilder()
 const show = (r) => (r.item.name === 'Coins' ? formatCoins(r.qty) : `${r.qty} ${r.item.name}`);
 const showTotal = (r) => (r.item.name === 'Coins' ? formatCoins(r.total) : `${r.total} ${r.item.name}`);
 
-export async function execute(interaction, { db, config }) {
+export async function execute(interaction, { db, config, clock }) {
   requireDm(interaction, config);
   const sub = interaction.options.getSubcommand();
   const user = interaction.options.getUser('player');
   if (sub === 'reset-action') {
-    resetAction(db, user.id, { timezone: config.timezone });
+    resetAction(db, user.id, { ...clock });
     await interaction.reply(`${interaction.user} gave ${user} back today's action.`);
     return;
   }

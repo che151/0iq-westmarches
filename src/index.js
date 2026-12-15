@@ -1,5 +1,5 @@
 import { Client, Events, GatewayIntentBits, MessageFlags } from 'discord.js';
-import { config, requireConfig } from './config.js';
+import { clock, config, requireConfig } from './config.js';
 import { openDb } from './db/index.js';
 import { commands } from './commands/index.js';
 import { GameError } from './game/errors.js';
@@ -19,13 +19,13 @@ client.on(Events.InteractionCreate, async (interaction) => {
   if (!command) return;
 
   if (interaction.isAutocomplete()) {
-    try { await command.autocomplete?.(interaction, { db, config }); } catch (err) { console.error(err); }
+    try { await command.autocomplete?.(interaction, { db, config, clock }); } catch (err) { console.error(err); }
     return;
   }
   if (!interaction.isChatInputCommand()) return;
 
   try {
-    await command.execute(interaction, { db, config });
+    await command.execute(interaction, { db, config, clock });
   } catch (err) {
     // GameErrors are normal "you can't do that" answers; anything else is a bug.
     const isGame = err instanceof GameError;

@@ -79,3 +79,16 @@ test('next reset is the coming midnight in the timezone', () => {
   // 10:00 UTC = 11:00 Madrid on Dec 15 -> resets at 00:00 Madrid Dec 16 = 23:00 UTC Dec 15
   assert.equal(nextReset(TUE, TZ).toISOString(), '2026-12-15T23:00:00.000Z');
 });
+
+test('the day resets at 7:00, and the refusal says how long to wait', (t) => {
+  const db = setup(t);
+  const opts = (iso) => ({ now: new Date(iso), timezone: TZ, resetHour: 7, roll: () => 1 });
+  // 20:00 Madrid on Dec 15 (19:00 UTC)
+  gather(db, '111', 'forage', opts('2026-12-15T19:00:00Z'));
+  // 06:30 Madrid on Dec 16 is still the Dec 15 game day: 30 minutes left
+  assert.throws(() => gather(db, '111', 'forage', opts('2026-12-16T05:30:00Z')), /act again in 30 min\./);
+  // 20:00 -> 07:00 next day is 11 h
+  assert.throws(() => gather(db, '111', 'forage', opts('2026-12-15T19:00:00Z')), /act again in 11 h\./);
+  // 07:00 Madrid on Dec 16 is a new day
+  gather(db, '111', 'forage', opts('2026-12-16T06:00:00Z'));
+});

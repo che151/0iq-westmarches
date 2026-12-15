@@ -1,6 +1,6 @@
 import { SlashCommandBuilder } from 'discord.js';
 import { gather } from '../game/gather.js';
-import { nextReset } from '../game/time.js';
+
 
 export const data = new SlashCommandBuilder()
   .setName('gather')
@@ -11,12 +11,12 @@ export const data = new SlashCommandBuilder()
 
 const RARITY_ICON = { common: '⚪', uncommon: '🟢', rare: '🔵', 'very rare': '🟣', legendary: '🟠' };
 
-export async function execute(interaction, { db, config }) {
+export async function execute(interaction, { db, config, clock }) {
   const source = interaction.options.getString('where');
   const now = new Date();
-  const r = gather(db, interaction.user.id, source, { now, timezone: config.timezone });
+  const r = gather(db, interaction.user.id, source, { now, ...clock });
   const verb = source === 'forage' ? '🌿 went foraging' : '⛏️ went mining';
-  const next = `Next action <t:${Math.floor(nextReset(now, config.timezone).getTime() / 1000)}:R>.`;
+  const next = `Next action <t:${Math.floor(r.resetAt.getTime() / 1000)}:R>.`;
 
   if (r.secret) {
     const dmRole = interaction.guild?.roles.cache.find((role) => role.name === config.dmRoleName);
