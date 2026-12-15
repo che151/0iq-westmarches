@@ -1,7 +1,7 @@
 import { SlashCommandBuilder } from 'discord.js';
 import { dmGive, dmTake, isCoins, searchItemNames } from '../game/inventory.js';
 import { formatCoins } from '../game/money.js';
-import { resetAction } from '../game/gather.js';
+import { finishCraftNow, resetAction } from '../game/actions.js';
 import { requireDm } from './util.js';
 
 const target = (o) => o.setName('player').setDescription('Which player').setRequired(true);
@@ -16,8 +16,11 @@ export const data = new SlashCommandBuilder()
     .addUserOption(target).addStringOption(item).addStringOption(amount))
   .addSubcommand((s) => s.setName('take').setDescription('Take items or gold from a player')
     .addUserOption(target).addStringOption(item).addStringOption(amount))
+  .addSubcommand((s) => s.setName('finish-craft')
+    .setDescription("Finish a player's running craft right now (for testing or story reasons)")
+    .addUserOption(target))
   .addSubcommand((s) => s.setName('reset-action')
-    .setDescription("Give a player back today's action (undoes a gather and takes the item back)")
+    .setDescription("Undo a player's action: a gather takes the item back, a running craft refunds it")
     .addUserOption(target));
 
 const show = (r) => (r.item.name === 'Coins' ? formatCoins(r.qty) : `${r.qty} ${r.item.name}`);
@@ -27,6 +30,12 @@ export async function execute(interaction, { db, config, clock }) {
   requireDm(interaction, config);
   const sub = interaction.options.getSubcommand();
   const user = interaction.options.getUser('player');
+  if (sub === 'finish-craft') {
+    const r = finishCraftNow(db, user.id, { ...clock });
+    const d = r.delivered[0];
+    await interaction.reply(`${interaction.user} finished ${user}'s **${d.recipe_name}**: +${d.output_qty} ${d.output_name}.`);
+    return;
+  }
   if (sub === 'reset-action') {
     resetAction(db, user.id, { ...clock });
     await interaction.reply(`${interaction.user} gave ${user} back today's action.`);

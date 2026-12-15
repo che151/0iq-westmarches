@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { freshDb } from './helpers.js';
 import { registerPlayer } from '../src/game/players.js';
-import { gather, getStatus, resetAction } from '../src/game/gather.js';
+import { gather } from '../src/game/gather.js';
+import { getStatus, resetAction } from '../src/game/actions.js';
 import { getInventory } from '../src/game/inventory.js';
 import { nextReset } from '../src/game/time.js';
 
@@ -46,7 +47,7 @@ test('a running craft blocks gathering', (t) => {
   const recipe = db.prepare("SELECT id FROM recipes WHERE name = 'Smelt Iron Ore'").get().id;
   db.prepare(`INSERT INTO actions (player_id, game_date, kind, recipe_id, finishes_on, done)
     VALUES (1, '2026-12-13', 'craft', ?, '2026-12-16', 0)`).run(recipe);
-  assert.throws(() => gather(db, '111', 'forage', { now: MON, timezone: TZ }), /busy crafting.*2026-12-16/);
+  assert.throws(() => gather(db, '111', 'forage', { now: MON, timezone: TZ }), /busy crafting.*ready in/);
 });
 
 test('unregistered players and bad sources get clear errors', (t) => {
@@ -61,7 +62,7 @@ test('DM reset gives the action back and takes the item back', (t) => {
   resetAction(db, '111', { now: MON, timezone: TZ });
   assert.equal(getInventory(db, '111').items.length, 0);
   assert.equal(getStatus(db, '111', { now: MON, timezone: TZ }).canAct, true);
-  assert.throws(() => resetAction(db, '111', { now: MON, timezone: TZ }), /hasn't acted/);
+  assert.throws(() => resetAction(db, '111', { now: MON, timezone: TZ }), /hasn't acted today/);
 });
 
 test('every roll 1-100 on both tables gives an item or a secret', (t) => {
