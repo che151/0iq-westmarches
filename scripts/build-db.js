@@ -4,7 +4,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
+import { transaction } from '../src/db/index.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATA = path.join(ROOT, 'db', 'data');
@@ -34,9 +35,9 @@ export function buildDb(outPath) {
   if (fs.existsSync(outPath)) {
     throw new Error(`${outPath} already exists; delete it first if you really want a fresh build.`);
   }
-  const db = new Database(outPath);
+  const db = new DatabaseSync(outPath);
   try {
-    db.pragma('foreign_keys = ON');
+    db.exec('PRAGMA foreign_keys = ON');
     db.exec(fs.readFileSync(path.join(ROOT, 'db', 'schema.sql'), 'utf8'));
 
     const ids = new Map();
@@ -48,7 +49,7 @@ export function buildDb(outPath) {
     };
 
     const missing = [];
-    db.transaction(() => {
+    transaction(db, () => {
       for (const r of readTsv('extra_items.tsv')) item(r.name, r.type, rarity(r.rarity), r.description);
 
       const insertRoll = db.prepare('INSERT INTO gather_rolls (source, roll, item_id) VALUES (?, ?, ?)');
@@ -74,7 +75,7 @@ export function buildDb(outPath) {
         }
       }
       if (missing.length) throw new Error(`Recipe inputs that match no item:\n  ${missing.join('\n  ')}`);
-    })();
+    });
 
     const count = (t) => db.prepare(`SELECT count(*) AS n FROM ${t}`).get().n;
     return { items: count('items'), gather_rolls: count('gather_rolls'),
@@ -84,7 +85,7 @@ export function buildDb(outPath) {
     fs.rmSync(outPath, { force: true });
     throw err;
   } finally {
-    if (db.open) db.close();
+    if (db.isOpen) db.close();
   }
 }
 

@@ -7,7 +7,7 @@ Discord bot for our West Marches campaign: one downtime action per player per da
 
 ## Running it
 
-Needs Node.js 22.9 or newer.
+Needs Node.js 22.13 or newer (any later version, including 26, works). The database uses Node's built-in SQLite, so nothing needs compiling; on Node 22–24 you may see an "ExperimentalWarning: SQLite" line at startup, which is harmless.
 
 1. `npm install`
 2. Copy `.env.example` to `.env` and fill in `DISCORD_TOKEN`, `CLIENT_ID` and `GUILD_ID`. **Never commit `.env` or share the token.** On a hosting site, put these in its secrets/environment settings instead.
@@ -16,6 +16,17 @@ Needs Node.js 22.9 or newer.
 5. `npm start`
 
 `npm test` runs the tests. They need no Discord token.
+
+## Commands so far
+
+| Command | Who | What it does |
+| --- | --- | --- |
+| `/register` | Anyone | Join the game |
+| `/character add / sheet / list / remove` | Players | Manage your characters and their sheet links |
+| `/inventory [search]` | Players | Your items and gold; search by type (`gem`, `ores`, `herb`...) or name |
+| `/dm give` / `/dm take` | DMs | Give or take items or gold, e.g. session loot. Gold amounts: `3 gp 5 sp`, `250 cp`, or `3` for 3 gp |
+
+DMs are members with the role named in `DM_ROLE_NAME` (default `DM`), or server admins.
 
 ## How the code is laid out
 
@@ -33,4 +44,8 @@ test/                 tests against a temporary database
 
 ## Inviting the bot
 
-In the Developer Portal: OAuth2 > URL Generator, tick `bot` and `applications.commands`, then under bot permissions tick Send Messages, Send Polls and Read Message History. Open the generated link and pick your server.
+Open this link (put your `CLIENT_ID` in it) and pick your server:
+
+`https://discord.com/oauth2/authorize?client_id=YOUR_CLIENT_ID&scope=bot%20applications.commands&permissions=562949953489920`
+
+That grants View Channels, Send Messages, Read Message History and Send Polls. If `npm run deploy-commands` says "Missing Access", the bot isn't in the server yet or was invited without `applications.commands`.

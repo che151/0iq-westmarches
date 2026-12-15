@@ -4,7 +4,9 @@
   "private": true,
   "description": "Discord bot for a West Marches campaign: daily gathering, crafting, and a shared hub",
   "type": "module",
-  "engines": { "node": ">=22.9" },
+  "engines": {
+    "node": ">=22.13"
+  },
   "scripts": {
     "start": "node --env-file-if-exists=.env src/index.js",
     "deploy-commands": "node --env-file-if-exists=.env scripts/deploy-commands.js",
@@ -12,7 +14,6 @@
     "test": "node --test"
   },
   "dependencies": {
-    "better-sqlite3": "^11.10.0",
     "discord.js": "^14.19.3"
   }
 }
