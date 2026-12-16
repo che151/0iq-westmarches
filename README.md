@@ -36,12 +36,15 @@ Needs Node.js 22.13 or newer (any later version, including 26, works). The datab
 | `/status` | Players | Whether your action is free today, and how long until the next one. The day resets at `DAY_RESET_HOUR` (default 7:00) in `TIMEZONE` |
 | `/dm reset-action` | DMs | Undo a player's action: a gather takes the item back, a running craft refunds the ingredients |
 | `/dm finish-craft` | DMs | Finish a player's running craft now (testing, or story reasons) |
+| `/dm panel` | DMs | Post the welcome panel with buttons in the current channel |
 | `/dm give` / `/dm take` | DMs | Give or take items or gold, e.g. session loot. Gold amounts: `3 gp 5 sp`, `250 cp`, or `3` for 3 gp |
 | `/dm project form [project]` | DMs | A pop-up form to create a project, or edit one, with all its fields and costs (`50 gp; 10 Granite; 5 Iron Ingot`) |
 | `/dm project add / edit / cost / remove` | DMs | The same, one field at a time (`cost` with amount `0` removes a cost line) |
 | `/dm project approve / cancel / finish` | DMs | Skip a vote, stop a vote/approval/build (a build refunds the hub), or finish a build now |
 
 DMs are members with the role named in `DM_ROLE_NAME` (default `DM`), or server admins.
+
+**The panel:** run `/dm panel` in a channel made for the bot. It posts a welcome card with buttons (👋 Join, 👤 Characters, 🕒 My day, 🎒 Inventory, 📜 Recipes, 🤝 Contribute, 🏦 Hub fund, 🏛️ Projects, ❓ Help) and pins it if it has the Pin Messages permission. Players can do everything from there without learning a single command. Each button opens a private screen for whoever pressed it. The panel keeps working forever, even after the bot restarts.
 
 Most answers are cards with buttons: page arrows, a 🔍 search form, type and status filters, and shortcuts between screens (e.g. 🎒 Inventory under a gathering result, 🏛️ Projects under the hub fund). `/craft` and the 🔨 button in `/recipes` ask for confirmation before using your action. `/status` has Forage / Mine buttons when your action is free.
 

@@ -11,6 +11,8 @@ import { listView } from '../src/commands/recipes.js';
 import { confirmView } from '../src/commands/craft.js';
 import { projectsView } from '../src/commands/projects.js';
 import { hubView } from '../src/commands/hub.js';
+import { panelView } from '../src/commands/dm.js';
+import { charactersView } from '../src/commands/character.js';
 import { statusView } from '../src/commands/status.js';
 import { contribute } from '../src/game/hub.js';
 
@@ -91,6 +93,8 @@ test('every screen builds valid Discord components', (t) => {
   json(projectsView(db, { clock, guildId: 'g' }));
   json(projectsView(db, { clock, guildId: 'g', status: 'built' }));
   json(hubView(db));
+  json(panelView());
+  assert.match(JSON.stringify(json(charactersView(db, '1'))), /Elra/);
   contribute(db, '1', 'Granite', '2');
   contribute(db, '1', 'gold', '3');
   assert.match(JSON.stringify(json(hubView(db))), /Granite[\s\S]*<@1>: 3 gp \+ 2 items/);

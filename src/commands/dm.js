@@ -1,5 +1,5 @@
 import { ActionRowBuilder, ModalBuilder, SlashCommandBuilder, TextInputBuilder, TextInputStyle } from 'discord.js';
-import { card, cid, COLORS, line, text, view } from '../ui/kit.js';
+import { ButtonStyle, button, card, cid, COLORS, line, open, row, text, view } from '../ui/kit.js';
 import { dmGive, dmTake, isCoins, searchItemNames } from '../game/inventory.js';
 import { formatCoins } from '../game/money.js';
 import { finishCraftNow, resetAction } from '../game/actions.js';
@@ -29,6 +29,8 @@ export const data = new SlashCommandBuilder()
   .addSubcommand((s) => s.setName('reset-action')
     .setDescription("Undo a player's action: a gather takes the item back, a running craft refunds it")
     .addUserOption(target))
+  .addSubcommand((s) => s.setName('panel')
+    .setDescription('Post the welcome panel with buttons for everything in this channel (then pin it)'))
   .addSubcommandGroup((g) => g.setName('project').setDescription('Manage hub buildings and upgrades')
     .addSubcommand((s) => s.setName('form')
       .setDescription('Create a project, or edit one, in a form with all its fields and costs')
@@ -63,6 +65,7 @@ export async function execute(interaction, ctx) {
   requireDm(interaction, config);
   if (interaction.options.getSubcommandGroup() === 'project') return projectCommand(interaction, ctx);
   const sub = interaction.options.getSubcommand();
+  if (sub === 'panel') return postPanel(interaction);
   const user = interaction.options.getUser('player');
   if (sub === 'finish-craft') {
     const r = finishCraftNow(db, user.id, { ...clock });
@@ -133,6 +136,35 @@ async function projectCommand(interaction, ctx) {
   await interaction.reply({ content, allowedMentions: { parse: [] } });
   if (publicText) await announceHere(publicText);
   if (sub === 'finish' || sub === 'cancel') await fundProjects(ctx); // the builder may be free now
+}
+
+// The welcome panel: a public message whose buttons open each screen privately for whoever presses them.
+export function panelView() {
+  return view(
+    card(COLORS.gold,
+      text('# ⚔️ West Marches\nYour downtime between adventures. Press a button: only you will see the answer.'),
+      line(),
+      text('**New here?** Press 👋 **Join**, then add your character.\n' +
+        '**Every day** you get one action: 🌿 forage or ⛏️ mine for materials, or 🔨 craft something. ' +
+        'Find both under 🕒 **My day**. The day resets at the same hour every morning.\n' +
+        '**The hub** is everyone\'s: 🤝 contribute materials and gold, then 🏛️ propose and vote on what to build next.')),
+    row(open('register'), open('character'), button(cid('status', 'open'), '🕒 My day', ButtonStyle.Primary)),
+    row(open('inventory'), open('recipes'), button(cid('contribute', 'open'), '🤝 Contribute', ButtonStyle.Success)),
+    row(open('hub'), open('projects'), open('help')),
+  );
+}
+
+async function postPanel(interaction) {
+  const channel = await interaction.client.channels.fetch(interaction.channelId);
+  let message;
+  try {
+    message = await channel.send(panelView());
+  } catch {
+    return interaction.reply("I can't post in this channel. Give me View Channel and Send Messages here.");
+  }
+  const pinned = await message.pin().then(() => true).catch(() => false);
+  await interaction.reply(pinned ? 'Panel posted and pinned. ✅'
+    : 'Panel posted. Pin it yourself (I need the Pin Messages permission to do it).');
 }
 
 // One form for creating or editing a project, costs included.

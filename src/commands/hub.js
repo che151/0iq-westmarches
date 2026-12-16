@@ -37,8 +37,8 @@ export function hubView(db, { page = 0, query = '' } = {}) {
       button(cid('hub', 'next', p.page + 1, query), '▶', ButtonStyle.Secondary, p.page >= p.pages - 1),
       button(cid('hub', 'search'), '🔍 Search', ButtonStyle.Primary),
       query && button(cid('hub', 'clear'), '✖ Clear'),
-      open('projects'),
     ),
+    row(button(cid('contribute', 'open'), '🤝 Contribute', ButtonStyle.Success), open('projects')),
   );
 }
 

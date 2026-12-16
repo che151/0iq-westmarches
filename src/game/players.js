@@ -8,7 +8,7 @@ export function requirePlayer(db, discordId, who = 'You') {
   const player = getPlayer(db, discordId);
   if (!player) {
     throw new GameError(who === 'You'
-      ? "You're not registered yet. Use `/register` first."
+      ? "You're not registered yet. Press 👋 **Join** on the bot's panel, or use `/register`."
       : `${who} isn't registered yet.`);
   }
   return player;
