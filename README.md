@@ -28,7 +28,7 @@ Needs Node.js 22.13 or newer (any later version, including 26, works). The datab
 | `/gather forage` / `/gather mining` | Players | Use today's action: roll d100 on the table and get that item. A 100 pings the DMs for a secret discovery |
 | `/recipes [search] [craftable]` | Players | Look up recipes by name, result, ingredient or category, with ✅/❌ for what you can make |
 | `/craft [recipe]` | Players | Without a recipe: pick from the recipes you have every ingredient for. Use today's action: takes the ingredients and starts the craft. You're busy until it's done; the result arrives at the reset hour of the finish day, with a DM from the bot |
-| `/contribute item amount` | Players | Give items or gold to the hub fund (`all` gives everything of that item). Free, doesn't use your action |
+| `/contribute [item amount]` | Players | Give items or gold to the hub fund (`all` gives everything of that item). Without an item: a picker of your inventory (search or browse by type, pick several, say how many). Free, doesn't use your action |
 | `/hub [search]` | Anyone | What's in the hub fund, and the top contributors |
 | `/projects [search] [status]` | Anyone | Hub buildings and upgrades: cost (✓ = the fund has enough), status, what has to be built first |
 | `/propose project` | Players with a character | Posts a Yes/No poll to build that project (see "Hub projects" below) |
@@ -40,9 +40,9 @@ Needs Node.js 22.13 or newer (any later version, including 26, works). The datab
 | `/dm panel` | Admins | Post the welcome panel with buttons in the current channel |
 | `/quest new` | DMs | A step-by-step quest form: title, quest giver, description, type, continent, players (a range like `3-5`), suggested level, reward, and a 📅 date picker (day, hour, minutes and your own time zone; everyone sees the time converted to theirs), all optional except the title. **Post** puts it in the announcements channel |
 | `/quest mine` | DMs | Your quests: edit them, see sign-ups, close or reopen them |
-| `/dm player player` | DMs | A player's card: gold, items, PCs with sheet links and today's action. Buttons: 🎁 Give (search or browse items by type, pick up to 5 at a time, set how many, add gold, then give the whole list at once), ➖ Take (pick from their inventory, then how many or "all"), ↩️ Undo action, ⏩ Finish craft. Admins also get ✏️ Rename, 🚫 Ban player, 📒 Log and a menu to ban or delete a PC |
+| `/dm player player` | DMs | A player's card: gold, items, PCs with sheet links and today's action. Buttons: 🎁 Give (search or browse items by type, pick up to 5 at a time, set how many, add gold, then give the whole list at once), ➖ Take (the same picker, over their inventory), ↩️ Undo action, ⏩ Finish craft. Admins also get ✏️ Rename, 🚫 Ban player, 📒 Log and a menu to ban or delete a PC |
 | `/dm contributions [player]` | DMs | The last 10 contributions to the hub (filter by player from a dropdown). Revert one made by mistake: it goes back to the player, but only if the hub still has all of it, so nothing already spent on a project can be taken back |
-| `/admin hub` | Admins | The hub fund with ➕ Add (the same picker as 🎁 Give) and ➖ Take buttons |
+| `/admin hub` | Admins | The hub fund with ➕ Add and ➖ Take, both with the same picker |
 | `/admin log` | Admins | Every DM/admin action (give, take, undo, bans, projects, SQL changes, declined quest sign-ups), newest first |
 | `/dm give` / `/dm take` | DMs | Give or take items or gold, e.g. session loot. Gold amounts: `3 gp 5 sp`, `250 cp`, or `3` for 3 gp |
 | `/dm project form [project]` | DMs | A pop-up form to create a project, or edit one, with all its fields and costs (`50 gp; 10 Granite; 5 Iron Ingot`) |

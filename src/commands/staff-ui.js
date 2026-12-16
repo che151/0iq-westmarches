@@ -5,21 +5,17 @@ import {
 } from 'discord.js';
 import { ButtonStyle, button, card, cid, COLORS, line, row, table, text, view } from '../ui/kit.js';
 import { getStatus, finishCraftNow, resetAction } from '../game/actions.js';
-import { dmGive } from '../game/inventory.js';
 import { formatCoins } from '../game/money.js';
 import { listCharacters, requirePlayer } from '../game/players.js';
 import { formatWait } from '../game/time.js';
 import {
-  banCharacter, banPlayer, deleteCharacter, getCharacter, getContribution, recentContributions, revertContribution, hubGive, hubItems, hubTake, logAction, playerItems,
-  recentLog, renamePlayer, showQty, takeFromPlayer, unbanCharacter, unbanPlayer,
+  banCharacter, banPlayer, deleteCharacter, getCharacter, getContribution, recentContributions, revertContribution, hubItems, logAction, playerItems,
+  recentLog, renamePlayer, showQty, unbanCharacter, unbanPlayer,
 } from '../game/staff.js';
-import { GameError } from '../game/errors.js';
 import { isAdmin, requireAdmin, requireDm } from './util.js';
-import { fundProjects } from '../projectWatch.js';
-import { giveView } from './give-ui.js';
+import { pickerView } from './picker.js';
 
 const ts = (sqlTime, style) => `<t:${Math.floor(Date.parse(`${sqlTime.replace(' ', 'T')}Z`) / 1000)}:${style}>`;
-const OTHER = 'other';
 
 // A pop-up form. fields: [id, label, { value, placeholder, required, max, long }]
 export function form(id, title, fields) {
@@ -89,21 +85,6 @@ export function playerCard(db, discordId, { admin = false, clock, notice = null 
   );
 }
 
-// Pick what to take: everything they have (Coins first). Over 25 items, the last option lets the DM type it.
-function takeView(db, discordId) {
-  const player = requirePlayer(db, discordId, 'That player');
-  const items = playerItems(db, player.id);
-  const options = items.slice(0, items.length > 25 ? 24 : 25).map((i) => ({
-    label: i.name === 'Coins' ? 'Gold' : i.name.slice(0, 100), value: String(i.id),
-    description: `Has ${i.name === 'Coins' ? formatCoins(i.qty) : i.qty}`.slice(0, 100) }));
-  if (items.length > 25) options.push({ label: 'Something else (type it)…', value: OTHER });
-  return view(
-    card(COLORS.red, text(`## ➖ Take from ${player.name}\nPick the item, then say how many (or "all").`)),
-    row(new StringSelectMenuBuilder().setCustomId(cid('dm', 'takepick', discordId)).setPlaceholder('What to take…').addOptions(options)),
-    row(button(cid('dm', 'card', discordId), '◀ Back')),
-  );
-}
-
 function pcView(db, discordId, id, notice = null) {
   const c = getCharacter(db, id);
   return view(
@@ -162,41 +143,11 @@ export function hubAdminView(db, notice = null) {
   );
 }
 
-function hubTakeView(db) {
-  const items = hubItems(db);
-  const options = items.slice(0, items.length > 25 ? 24 : 25).map((i) => ({
-    label: i.name === 'Coins' ? 'Gold' : i.name.slice(0, 100), value: String(i.id),
-    description: `The fund has ${i.name === 'Coins' ? formatCoins(i.qty) : i.qty}`.slice(0, 100) }));
-  if (items.length > 25) options.push({ label: 'Something else (type it)…', value: OTHER });
-  return view(
-    card(COLORS.red, text('## ➖ Take from the hub fund\nPick the item, then say how many (or "all").')),
-    row(new StringSelectMenuBuilder().setCustomId(cid('admin', 'hubpick')).setPlaceholder('What to take…').addOptions(options)),
-    row(button(cid('admin', 'hub'), '◀ Back')),
-  );
-}
-
 // ---- forms ---------------------------------------------------------------------------------
-
-const itemName = (db, id) => db.prepare('SELECT name FROM items WHERE id = ?').get(Number(id))?.name;
-const amountHint = { placeholder: 'A number, "3 gp 5 sp" for gold, or "all"', max: 40 };
-
-function amountForm(id, db, itemId, have) {
-  if (itemId === OTHER) {
-    return form(id, 'Take what?', [['item', 'Item name'], ['amount', 'How many', amountHint]]);
-  }
-  const name = itemName(db, itemId);
-  return form(id, `Take ${name === 'Coins' ? 'gold' : name}`.slice(0, 45),
-    [['amount', `How many? (there are ${name === 'Coins' ? formatCoins(have) : have})`, amountHint]]);
-}
-
-const giveForm = (id, title) => form(id, title, [
-  ['item', 'Item ("gold" for money)', { placeholder: 'Iron Ore, gold…' }],
-  ['amount', 'How many', { placeholder: 'A number, or "3 gp 5 sp" for gold', max: 40 }],
-]);
 
 // ---- /dm widgets ------------------------------------------------------------------------------
 
-export const PLAYER_ACTIONS = new Set(['card', 'give', 'giveform', 'take', 'takepick', 'takeform', 'reset', 'finish',
+export const PLAYER_ACTIONS = new Set(['card', 'give', 'take', 'reset', 'finish',
   'rename', 'renameform', 'ban', 'banform', 'unban', 'pc', 'pcban', 'pcbanform', 'pcunban', 'pcdel', 'pcdelyes', 'log']);
 const ADMIN_ONLY = new Set(['rename', 'renameform', 'ban', 'banform', 'unban', 'pc', 'pcban', 'pcbanform', 'pcunban',
   'pcdel', 'pcdelyes', 'log']);
@@ -213,26 +164,8 @@ export async function playerWidget(interaction, { db, config, clock }) {
 
   switch (action) {
     case 'card': return back();
-    case 'give': return interaction.update(giveView(db, me, target));
-    case 'giveform': {
-      const r = dmGive(db, target, f('item'), f('amount'));
-      log('give', showQty(r.item, r.qty));
-      return back(`🎁 Gave **${showQty(r.item, r.qty)}**. They now have ${showQty(r.item, r.total)}.`);
-    }
-    case 'take': return interaction.update(takeView(db, target));
-    case 'takepick': {
-      const id = interaction.values[0];
-      const p = requirePlayer(db, target, 'That player');
-      const have = id === OTHER ? 0 : playerItems(db, p.id).find((i) => i.id === Number(id))?.qty ?? 0;
-      return interaction.showModal(amountForm(cid('dm', 'takeform', target, id), db, id, have));
-    }
-    case 'takeform': {
-      const name = extra === OTHER ? f('item') : itemName(db, extra);
-      if (!name) throw new GameError('That item no longer exists.');
-      const r = takeFromPlayer(db, target, name, f('amount'));
-      log('take', showQty(r.item, r.qty));
-      return back(`➖ Took **${showQty(r.item, r.qty)}**. They have ${showQty(r.item, r.total)} left.`);
-    }
+    case 'give': return interaction.update(pickerView(db, me, 'give', target));
+    case 'take': return interaction.update(pickerView(db, me, 'take', target));
     case 'reset': {
       const r = resetAction(db, target, { ...clock });
       const what = r.action.kind === 'craft' ? `craft (${r.action.recipe_name ?? 'recipe'}), ingredients refunded` : 'gather, item taken back';
@@ -303,7 +236,7 @@ export async function playerWidget(interaction, { db, config, clock }) {
 
 // ---- /admin widgets (hub fund, log) ------------------------------------------------------------
 
-export const ADMIN_WIDGETS = new Set(['hub', 'hubgive', 'hubgiveform', 'hubtake', 'hubpick', 'hubtakeform', 'log']);
+export const ADMIN_WIDGETS = new Set(['hub', 'hubgive', 'hubtake', 'log']);
 
 export async function adminWidget(interaction, ctx) {
   const { db } = ctx;
@@ -312,26 +245,8 @@ export async function adminWidget(interaction, ctx) {
   const f = (k) => interaction.fields.getTextInputValue(k);
   switch (action) {
     case 'hub': return interaction.update(hubAdminView(db));
-    case 'hubgive': return interaction.update(giveView(db, me, 'hub'));
-    case 'hubgiveform': {
-      const r = hubGive(db, f('item'), f('amount'));
-      logAction(db, me, 'hub add', { details: showQty(r.item, r.qty) });
-      await interaction.update(hubAdminView(db, `➕ Added **${showQty(r.item, r.qty)}**. The fund has ${showQty(r.item, r.total)}.`));
-      return fundProjects(ctx); // an approved project may be affordable now
-    }
-    case 'hubtake': return interaction.update(hubTakeView(db));
-    case 'hubpick': {
-      const id = interaction.values[0];
-      const have = id === OTHER ? 0 : hubItems(db).find((i) => i.id === Number(id))?.qty ?? 0;
-      return interaction.showModal(amountForm(cid('admin', 'hubtakeform', id), db, id, have));
-    }
-    case 'hubtakeform': {
-      const name = extra === OTHER ? f('item') : itemName(db, extra);
-      if (!name) throw new GameError('That item no longer exists.');
-      const r = hubTake(db, name, f('amount'));
-      logAction(db, me, 'hub take', { details: showQty(r.item, r.qty) });
-      return interaction.update(hubAdminView(db, `➖ Took **${showQty(r.item, r.qty)}**. The fund has ${showQty(r.item, r.total)} left.`));
-    }
+    case 'hubgive': return interaction.update(pickerView(db, me, 'hubadd', 'hub'));
+    case 'hubtake': return interaction.update(pickerView(db, me, 'hubtake', 'hub'));
     case 'log': return interaction.update(logView(db, { page: Math.max(0, Number(extra) || 0), back: button(cid('admin', 'hub'), '🏦 Hub fund') }));
     default:
   }

@@ -15,7 +15,7 @@ import { logAction, showQty, takeFromPlayer } from '../game/staff.js';
 import {
   CONTRIB_ACTIONS, contributionsView, contributionWidget, form, PLAYER_ACTIONS, playerCard, playerWidget,
 } from './staff-ui.js';
-import { BASKET_ACTIONS, basketWidget, giveView } from './give-ui.js';
+import { pickerView, pickerWidget } from './picker.js';
 
 const target = (o) => o.setName('player').setDescription('Which player').setRequired(true);
 const item = (o) => o.setName('item').setDescription('Item name, or "gold"').setRequired(true).setAutocomplete(true);
@@ -95,9 +95,7 @@ export async function execute(interaction, ctx) {
   if (sub === 'player') return interaction.reply(playerCard(db, user.id, { admin, clock }));
   if ((sub === 'give' || sub === 'take') && !interaction.options.getString('item')) {
     // no item: the form to give, or the player's inventory to pick from
-    if (sub === 'give') return interaction.reply(giveView(db, interaction.user.id, user.id));
-    return interaction.reply(playerCard(db, user.id, { admin, clock,
-      notice: '-# Press ➖ Take to pick from their inventory.' }));
+    return interaction.reply(pickerView(db, interaction.user.id, sub, user.id));
   }
   if (sub === 'finish-craft') {
     const r = finishCraftNow(db, user.id, { ...clock });
@@ -240,7 +238,7 @@ export async function handleWidget(interaction, ctx) {
   const [, action, id] = interaction.customId.split(':');
   if (PLAYER_ACTIONS.has(action)) return playerWidget(interaction, ctx);
   if (CONTRIB_ACTIONS.has(action)) return contributionWidget(interaction, ctx);
-  if (BASKET_ACTIONS.has(action)) return basketWidget(interaction, ctx);
+  if (action === 'pk') return pickerWidget(interaction, ctx);
   requireAdmin(interaction, config);
   if (action !== 'projectform') return;
   const f = (k) => interaction.fields.getTextInputValue(k);
