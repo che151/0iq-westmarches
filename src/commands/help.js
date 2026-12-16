@@ -12,7 +12,7 @@ const PLAYER = [
   ]],
   ['Your daily action (resets at {reset})', [
     ['/gather', 'forage or mine: roll a d100 and keep what you find'],
-    ['/craft', 'start a recipe; you are busy until it is finished'],
+    ['/craft', 'pick from what you can make and start it; you are busy until it is finished'],
     ['/status', 'is your action free, and when is the next one'],
   ]],
   ['Your stuff', [
@@ -29,6 +29,8 @@ const PLAYER = [
 ];
 
 const DM = [
+  ['/quest new', 'write a quest step by step and post it; players sign up with a button'],
+  ['/quest mine', 'your quests: edit them, see sign-ups, close or reopen them'],
   ['/dm give · take', 'items or gold, e.g. session loot'],
   ['/dm reset-action · finish-craft', "undo a player's action, or finish their craft now"],
   ['/dm project approve · cancel · finish', 'skip a vote, stop a project (a build refunds the hub), finish a build now'],

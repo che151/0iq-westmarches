@@ -27,7 +27,7 @@ Needs Node.js 22.13 or newer (any later version, including 26, works). The datab
 | `/inventory [search]` | Players | Your items and gold; search by type (`gem`, `ores`, `herb`...) or name |
 | `/gather forage` / `/gather mining` | Players | Use today's action: roll d100 on the table and get that item. A 100 pings the DMs for a secret discovery |
 | `/recipes [search] [craftable]` | Players | Look up recipes by name, result, ingredient or category, with ✅/❌ for what you can make |
-| `/craft recipe` | Players | Use today's action: takes the ingredients and starts the craft. You're busy until it's done; the result arrives at the reset hour of the finish day, with a DM from the bot |
+| `/craft [recipe]` | Players | Without a recipe: pick from the recipes you have every ingredient for. Use today's action: takes the ingredients and starts the craft. You're busy until it's done; the result arrives at the reset hour of the finish day, with a DM from the bot |
 | `/contribute item amount` | Players | Give items or gold to the hub fund (`all` gives everything of that item). Free, doesn't use your action |
 | `/hub [search]` | Anyone | What's in the hub fund, and the top contributors |
 | `/projects [search] [status]` | Anyone | Hub buildings and upgrades: cost (✓ = the fund has enough), status, what has to be built first |
@@ -38,6 +38,8 @@ Needs Node.js 22.13 or newer (any later version, including 26, works). The datab
 | `/dm finish-craft` | DMs | Finish a player's running craft now (testing, or story reasons) |
 | `/admin sql query` | Admins | Run one SQL statement: reads show a table, changes ask for confirmation and make a backup first |
 | `/dm panel` | Admins | Post the welcome panel with buttons in the current channel |
+| `/quest new` | DMs | A step-by-step quest form: title, quest giver, description, type, continent, players (a range like `3-5`), suggested level, reward, and a 📅 date picker (day, hour, minutes and your own time zone; everyone sees the time converted to theirs), all optional except the title. **Post** puts it in the announcements channel |
+| `/quest mine` | DMs | Your quests: edit them, see sign-ups, close or reopen them |
 | `/dm give` / `/dm take` | DMs | Give or take items or gold, e.g. session loot. Gold amounts: `3 gp 5 sp`, `250 cp`, or `3` for 3 gp |
 | `/dm project form [project]` | DMs | A pop-up form to create a project, or edit one, with all its fields and costs (`50 gp; 10 Granite; 5 Iron Ingot`) |
 | `/dm project add / edit / cost / remove` | DMs | The same, one field at a time (`cost` with amount `0` removes a cost line) |
@@ -45,11 +47,13 @@ Needs Node.js 22.13 or newer (any later version, including 26, works). The datab
 
 **Roles.** Admins are members with the `ADMIN_ROLE_NAME` role (default `Admin`), or server admins. They can do everything. DMs are members with the `DM_ROLE_NAME` role (default `DM`), for example players who start running sessions. They get the day-to-day tools: give/take, reset-action, finish-craft, and approve/cancel/finish projects. Only admins can post the panel, change the project list (form, add, edit, cost, remove) and use `/admin sql`.
 
+**Quests.** A posted quest has two buttons. **✋ Sign up / change** lets a player pick one of their PCs (or withdraw). **🛡️ Sign-ups (DMs)** shows DMs who signed up, with character names and sheet links, and lets them decline a player. A declined player gets a DM from the bot telling them to talk to the DM directly, and can't sign up again unless a DM allows them back. Everything a button shows is private to whoever pressed it, and the public post updates its sign-up list on its own. Closing a quest stops new sign-ups.
+
 **Running SQL.** The database is one SQLite file, so you can open a copy with DB Browser for SQLite, or run `sqlite3 westmarches.db` on the server. From Discord, admins can use `/admin sql`. Reads show a table right away. Anything that would change data shows the statement with a **Run it** button first, and a backup is saved just before it runs.
 
-**The panel:** run `/dm panel` in a channel made for the bot. It posts a welcome card with buttons (🎲 Actions, 👤 PCs, 🎒 Inventory, 📜 Recipes, 🏦 Hub, 🏛️ Projects, ❓ Help; contributing is under 🏦 Hub) and pins it if it has the Pin Messages permission. Players can do everything from there without learning a single command. Each button opens a private screen for whoever pressed it. The panel keeps working forever, even after the bot restarts.
+**The panel:** run `/dm panel` in a channel made for the bot. It posts a welcome card with buttons (👋 Join, 🎲 Actions, 👤 PCs, 🎒 Inventory, 📜 Recipes, 🏦 Hub, 🏛️ Projects, ❓ Help; contributing is under 🏦 Hub) and pins it if it has the Pin Messages permission. Players can do everything from there without learning a single command. Each button opens a private screen for whoever pressed it. The panel keeps working forever, even after the bot restarts.
 
-Most answers are cards with buttons: page arrows, a 🔍 search form, type and status filters, and shortcuts between screens (e.g. 🎒 Inventory under a gathering result, 🏛️ Projects under the hub fund). `/craft` and the 🔨 button in `/recipes` ask for confirmation before using your action. `/status` has Forage / Mine buttons when your action is free.
+Most answers are cards with buttons: page arrows, a 🔍 search form, type and status filters, and shortcuts between screens (e.g. 🎒 Inventory under a gathering result, 🏛️ Projects under the hub fund). `/craft` and the 🔨 button in `/recipes` ask for confirmation before using your action. `/status` has Forage / Mine / Craft buttons when your action is free.
 
 Command answers are always private: they appear in the chat where the command was used, and only that person sees them. Public messages go to the channel in `ANNOUNCEMENTS_CHANNEL_ID`: polls, approved, funded, built and cancelled projects, and the DM ping for a secret discovery. While that setting is empty (testing), they go to the chat where the command was used.
 

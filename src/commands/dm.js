@@ -74,7 +74,11 @@ export async function execute(interaction, ctx) {
   if (sub === 'finish-craft') {
     const r = finishCraftNow(db, user.id, { ...clock });
     const d = r.delivered[0];
-    await interaction.reply(`You finished ${user}'s **${d.recipe_name}**: +${d.output_qty} ${d.output_name}.`);
+    // tell the player too: the minute check only announces crafts it delivers itself
+    const sent = await user.send(`📦 A DM finished your **${d.recipe_name}**: +${d.output_qty} ${d.output_name}. ` +
+      'Check 🎒 Inventory.').then(() => true).catch(() => false); // they may have DMs closed
+    await interaction.reply(`You finished ${user}'s **${d.recipe_name}**: +${d.output_qty} ${d.output_name}.` +
+      (sent ? ' They got a DM about it.' : " I couldn't DM them (their DMs may be closed), so tell them yourself."));
     return;
   }
   if (sub === 'reset-action') {
@@ -154,10 +158,11 @@ export function panelView(clock) {
     card(COLORS.gold,
       text('# ⚔️ West Marches\nYour downtime between adventures. Press a button: only you will see the answer.'),
       line(),
-      text('**New here?** Press any button to join, then add your character under 👤 **PCs**.\n\n' +
+      text('**New here?** Press 👋 **Join**, then add your character under 👤 **PCs**.\n\n' +
         '**Every day** you get one action: 🌿 forage or ⛏️ mine for materials, or 🔨 craft something. ' +
         `Find them under 🎲 **Actions**. Your action resets every day at ${reset} (your time).\n\n` +
         '**The hub** is everyone\'s: 🤝 contribute materials and gold, then 🏛️ propose and vote on what to build next.\n')),
+    row(button(cid('register', 'open'), '👋 Join', ButtonStyle.Success)),
     row(button(cid('status', 'open'), '🎲 Actions', ButtonStyle.Primary), open('character'), open('inventory'), open('recipes')),
     row(open('hub'), open('projects'), open('help')),
   );

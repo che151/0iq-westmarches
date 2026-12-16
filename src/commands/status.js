@@ -31,7 +31,8 @@ export function statusView(db, discordId, clock) {
   return view(
     card(color, text('## 🎲 Actions'), delivered.length && text(delivered.join('\n')), text(body)),
     s.canAct ? row(button(cid('gather', 'do', 'forage'), '🌿 Forage', ButtonStyle.Success),
-      button(cid('gather', 'do', 'mining'), '⛏️ Mine', ButtonStyle.Success), open('recipes'), open('inventory'))
+      button(cid('gather', 'do', 'mining'), '⛏️ Mine', ButtonStyle.Success),
+      button(cid('craft', 'open'), '🔨 Craft', ButtonStyle.Success), open('recipes'), open('inventory'))
       : row(open('inventory'), open('recipes')),
   );
 }
