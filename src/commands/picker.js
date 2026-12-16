@@ -113,7 +113,7 @@ export function pickerView(db, userId, mode, dest, notice = null) {
       .addOptions([{ label: 'All types', value: '*', default: !s.category },
         ...categories.slice(0, 24).map((c) => ({ label: c, value: c, default: c === s.category }))])),
     rows.length && row(
-      goods.length > PAGE && button(id(mode, dest, 'search'), '🔍 Search', ButtonStyle.Primary),
+      goods.length && button(id(mode, dest, 'search'), '🔍 Search', ButtonStyle.Primary),
       (s.search || s.category) && button(id(mode, dest, 'clear'), '✖ Clear search'),
       p.pages > 1 && button(id(mode, dest, 'page', p.page - 1), '◀', ButtonStyle.Secondary, p.page === 0),
       p.pages > 1 && button(id(mode, dest, 'page', p.page + 1), '▶', ButtonStyle.Secondary, p.page >= p.pages - 1),
