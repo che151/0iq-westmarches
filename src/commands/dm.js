@@ -102,7 +102,7 @@ async function projectCommand(interaction, ctx) {
     content = `Removed the project **${removeProject(db, name).name}**.`;
   } else if (sub === 'approve') {
     const p = dmApprove(db, name, { channelId: interaction.channelId });
-    if (p.wasVoting) await endPoll(interaction, p);
+    if (p.wasVoting) await endPoll(interaction, p.poll_channel_id, p.poll_message_id);
     content = `You approved **${p.name}**. It'll be paid from the hub fund as soon as there's enough.`;
     await interaction.reply(content);
     await announceHere(`✅ The DMs approved **${p.name}**!`);
@@ -111,7 +111,10 @@ async function projectCommand(interaction, ctx) {
     return;
   } else if (sub === 'cancel') {
     const r = dmCancel(db, name);
-    if (r.project.status === 'voting') await endPoll(interaction, r.project);
+    if (r.project.status === 'voting') await endPoll(interaction, r.project.poll_channel_id, r.project.poll_message_id);
+    if (r.project.cancel_poll_message_id) {
+      await endPoll(interaction, r.project.cancel_poll_channel_id, r.project.cancel_poll_message_id);
+    }
     content = `You cancelled **${r.project.name}**. It can be proposed again.` +
       (r.refunded.length ? ` The hub fund got back ${r.refunded.map(formatCost).join(', ')}.` : '');
     publicText = (`🚫 The DMs cancelled **${r.project.name}**.` +
@@ -127,10 +130,10 @@ async function projectCommand(interaction, ctx) {
 }
 
 // Close the Discord poll of a project the DM decided on.
-async function endPoll(interaction, p) {
+async function endPoll(interaction, channelId, messageId) {
   try {
-    const channel = await interaction.client.channels.fetch(p.poll_channel_id);
-    const message = await channel.messages.fetch(p.poll_message_id);
+    const channel = await interaction.client.channels.fetch(channelId);
+    const message = await channel.messages.fetch(messageId);
     await message.poll?.end();
   } catch { /* already over or deleted */ }
 }

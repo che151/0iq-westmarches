@@ -31,6 +31,7 @@ Needs Node.js 22.13 or newer (any later version, including 26, works). The datab
 | `/hub [search]` | Anyone | What's in the hub fund, and the top contributors |
 | `/projects [search] [status]` | Anyone | Hub buildings and upgrades: cost (✓ = the fund has enough), status, what has to be built first |
 | `/propose project` | Players with a character | Posts a Yes/No poll to build that project (see "Hub projects" below) |
+| `/vote-cancel project` | Players with a character | Posts a Yes/No poll to cancel the queued project, e.g. if gathering its materials takes too long. Not possible once it's under construction |
 | `/status` | Players | Whether your action is free today, and how long until the next one. The day resets at `DAY_RESET_HOUR` (default 7:00) in `TIMEZONE` |
 | `/dm reset-action` | DMs | Undo a player's action: a gather takes the item back, a running craft refunds the ingredients |
 | `/dm finish-craft` | DMs | Finish a player's running craft now (testing, or story reasons) |
@@ -48,7 +49,8 @@ Command answers are always private: they appear in the chat where the command wa
 2. Only registered players with a character count. The project is approved as soon as the "Yes" votes reach half of those players, rounded up (`VOTE_FRACTION`, default `0.5`), and the poll closes early. If the poll ends without enough votes, the project can be proposed again.
 3. An approved project goes into the queue. When the fund has everything it needs and nothing else is under construction, it's paid from the fund and construction starts, right after the `/contribute` that completes it.
 4. Limits (`LIMITS` in `src/game/projects.js`): at most **2 polls** open, **1 project in the queue** and **1 under construction**. While the queue spot is taken, nothing new can be proposed or approved. If two polls pass, only the first gets the spot, and the other can be proposed again later.
-5. Construction takes the project's build days. It finishes at the daily reset hour, and the bot announces it.
+5. If the queued project is taking too long to fund, players can `/vote-cancel` it with the same voting rules. That poll counts toward the 2-poll limit. Once a project is paid for and under construction, only a DM can cancel it (`/dm project cancel`, which refunds the hub).
+6. Construction takes the project's build days. It finishes at the daily reset hour, and the bot announces it.
 
 The bot checks polls, funds and builds once a minute. A building's level 2 can only be proposed once level 1 is built.
 

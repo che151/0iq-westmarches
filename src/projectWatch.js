@@ -3,7 +3,7 @@
 import { RESTJSONErrorCodes } from 'discord.js';
 import { dayStartsAt } from './game/actions.js';
 import {
-  countVote, currentBuild, finishBuilds, formatCost, fundingShortfall, getProject, startFundedProjects,
+  countCancelVote, countVote, currentBuild, finishBuilds, formatCost, fundingShortfall, getProject, startFundedProjects,
 } from './game/projects.js';
 
 const GONE = new Set([RESTJSONErrorCodes.UnknownMessage, RESTJSONErrorCodes.UnknownChannel]);
@@ -21,10 +21,10 @@ async function yesVoters(message) {
   }
 }
 
-async function readPoll(client, project) {
+async function readPoll(client, channelId, messageId) {
   try {
-    const channel = await client.channels.fetch(project.poll_channel_id);
-    const message = await channel.messages.fetch(project.poll_message_id);
+    const channel = await client.channels.fetch(channelId);
+    const message = await channel.messages.fetch(messageId);
     if (!message.poll) return { yesVoterIds: [], closed: true };
     const expired = message.poll.expiresTimestamp && Date.now() >= message.poll.expiresTimestamp;
     return { message, yesVoterIds: await yesVoters(message), closed: Boolean(message.poll.resultsFinalized || expired) };
@@ -36,7 +36,7 @@ async function readPoll(client, project) {
 
 // Announcing must never stop the bookkeeping, so failures are only logged.
 async function tell(announce, project, content) {
-  await announce(project.poll_channel_id, { content }).catch(() => {});
+  await announce(project.poll_channel_id ?? project.cancel_poll_channel_id, { content }).catch(() => {});
 }
 
 const readyAt = (date, clock) => `<t:${Math.floor(dayStartsAt(date, clock).getTime() / 1000)}:R>`;
@@ -71,7 +71,7 @@ export async function projectTick(client, ctx) {
   const approved = [];
   for (const project of db.prepare("SELECT * FROM hub_projects WHERE status = 'voting'").all()) {
     try {
-      const poll = await readPoll(client, project);
+      const poll = await readPoll(client, project.poll_channel_id, project.poll_message_id);
       const r = countVote(db, project.id, { ...poll, now, fraction: config.voteFraction });
       if (r.outcome === 'approved') {
         if (poll.message && !poll.closed) await poll.message.poll.end().catch(() => {});
@@ -88,6 +88,26 @@ export async function projectTick(client, ctx) {
       }
     } catch (err) {
       console.error(`Couldn't check the poll for ${project.name}:`, err);
+    }
+  }
+
+  // Votes to cancel an approved project
+  for (const project of db.prepare('SELECT * FROM hub_projects WHERE cancel_poll_message_id IS NOT NULL').all()) {
+    try {
+      const poll = await readPoll(client, project.cancel_poll_channel_id, project.cancel_poll_message_id);
+      const r = countCancelVote(db, project.id, { ...poll, now, fraction: config.voteFraction });
+      if (['cancelled', 'gone'].includes(r.outcome) && poll.message && !poll.closed) {
+        await poll.message.poll.end().catch(() => {});
+      }
+      if (r.outcome === 'cancelled') {
+        await tell(announce, project, `🚫 The players voted to cancel **${project.name}**. The queue spot is free again.`);
+      } else if (r.outcome === 'gone' && r.project?.status === 'building') {
+        await tell(announce, project, `The vote to cancel **${project.name}** is closed: it's fully funded and under construction now.`);
+      } else if (r.outcome === 'kept') {
+        await tell(announce, project, `👍 Not enough votes to cancel **${project.name}** (${r.yes} of ${r.needed}). It stays.`);
+      }
+    } catch (err) {
+      console.error(`Couldn't check the cancel vote for ${project.name}:`, err);
     }
   }
 

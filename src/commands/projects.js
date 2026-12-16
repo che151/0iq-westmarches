@@ -19,6 +19,9 @@ export function describe(p, clock) {
   if (p.status === 'voting' && p.poll_ends_at) {
     lines.push(`  Vote closes <t:${Math.floor(Date.parse(p.poll_ends_at) / 1000)}:R>`);
   }
+  if (p.cancel_poll_ends_at) {
+    lines.push(`  🗳️ Vote to cancel it closes <t:${Math.floor(Date.parse(p.cancel_poll_ends_at) / 1000)}:R>`);
+  }
   if (p.status === 'building') {
     lines.push(`  Finished <t:${Math.floor(dayStartsAt(p.build_finishes_on, clock).getTime() / 1000)}:R>`);
   }

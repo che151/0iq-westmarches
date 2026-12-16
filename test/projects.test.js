@@ -5,7 +5,7 @@ import { addCharacter, registerPlayer } from '../src/game/players.js';
 import { dmGive } from '../src/game/inventory.js';
 import { contribute, getHub } from '../src/game/hub.js';
 import {
-  addProject, checkProposal, countVote, dmApprove, dmCancel, findProject, finishBuilds, getCosts,
+  addProject, checkCancelProposal, checkProposal, countCancelVote, countVote, openPolls, startCancelVote, dmApprove, dmCancel, findProject, finishBuilds, getCosts,
   listProjects, loadProjects, removeProject, setCost, startFundedProjects, startVote, votesNeeded,
 } from '../src/game/projects.js';
 
@@ -151,4 +151,47 @@ test('DM project tools', (t) => {
   dmCancel(db, 'Watchtower');
   removeProject(db, 'Watchtower');
   assert.throws(() => findProject(db, 'Watchtower'), /no project/);
+});
+
+test('players can vote to cancel the queued project, but not one under construction', (t) => {
+  const db = setup(t);
+  const l = propose(db, '1', 'Lighthouse');
+  countVote(db, l.id, { yesVoterIds: ['1'] });
+  assert.throws(() => checkCancelProposal(db, '3', 'Lighthouse'), /at least one character/);
+  checkCancelProposal(db, '2', 'Lighthouse');
+  startCancelVote(db, l.id, { channelId: 'c', messageId: 'x1', endsAt: at('2026-12-18T12:00:00Z') });
+  assert.equal(openPolls(db), 1);
+  assert.throws(() => checkCancelProposal(db, '2', 'Lighthouse'), /already a vote to cancel/);
+  // nobody voted and it closed: the project stays queued
+  assert.equal(countCancelVote(db, l.id, { yesVoterIds: [], closed: true }).outcome, 'kept');
+  assert.equal(findProject(db, 'Lighthouse').status, 'waiting_funds');
+  // a second vote passes
+  startCancelVote(db, l.id, { channelId: 'c', messageId: 'x2', endsAt: at('2026-12-18T12:00:00Z') });
+  assert.equal(countCancelVote(db, l.id, { yesVoterIds: ['2'] }).outcome, 'cancelled');
+  assert.equal(findProject(db, 'Lighthouse').status, 'available');
+  checkProposal(db, '1', 'Herb Garden'); // the queue spot is free again
+
+  // under construction: no vote
+  for (const c of ['Greenleaf', 'Limestone']) setCost(db, 'Herb Garden', c, '0');
+  setCost(db, 'Herb Garden', 'gold', '0');
+  dmApprove(db, 'Herb Garden');
+  startFundedProjects(db, clock);
+  assert.throws(() => checkCancelProposal(db, '1', 'Herb Garden'), /under construction, so it can't be cancelled/);
+});
+
+test('a cancel vote closes by itself if the project starts construction meanwhile', (t) => {
+  const db = setup(t);
+  for (const c of ['Greenleaf', 'Limestone']) setCost(db, 'Herb Garden', c, '0');
+  setCost(db, 'Herb Garden', 'gold', '0');
+  dmApprove(db, 'Herb Garden');
+  const h = findProject(db, 'Herb Garden');
+  // hold the builders so it stays queued
+  db.prepare("UPDATE hub_projects SET status = 'building' WHERE name = 'Lighthouse'").run();
+  startFundedProjects(db, clock);
+  startCancelVote(db, h.id, { channelId: 'c', messageId: 'x', endsAt: at('2026-12-18T12:00:00Z') });
+  db.prepare("UPDATE hub_projects SET status = 'built' WHERE name = 'Lighthouse'").run();
+  startFundedProjects(db, clock);
+  const r = countCancelVote(db, h.id, { yesVoterIds: ['1', '2'] });
+  assert.deepEqual([r.outcome, findProject(db, 'Herb Garden').status], ['gone', 'building']);
+  assert.equal(openPolls(db), 0);
 });

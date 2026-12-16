@@ -12,5 +12,6 @@ import * as propose from './propose.js';
 import * as recipes from './recipes.js';
 import * as register from './register.js';
 import * as status from './status.js';
+import * as voteCancel from './vote-cancel.js';
 
-export const commands = [ping, register, character, inventory, gather, recipes, craft, status, contribute, hub, projects, propose, dm];
+export const commands = [ping, register, character, inventory, gather, recipes, craft, status, contribute, hub, projects, propose, voteCancel, dm];

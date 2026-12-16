@@ -22,6 +22,14 @@ export const migrations = [
       ALTER TABLE hub_projects ADD COLUMN poll_ends_at TEXT;     -- ISO time the poll closes
       ALTER TABLE hub_projects ADD COLUMN approved_at TEXT;      -- ISO time; funds are spent in this order`,
   },
+  {
+    version: 3,
+    name: 'cancel polls',
+    sql: `
+      ALTER TABLE hub_projects ADD COLUMN cancel_poll_channel_id TEXT;  -- a players' vote to cancel an
+      ALTER TABLE hub_projects ADD COLUMN cancel_poll_message_id TEXT;  -- approved project (queued or
+      ALTER TABLE hub_projects ADD COLUMN cancel_poll_ends_at TEXT;     -- under construction)`,
+  },
 ];
 
 export function migrate(db) {

@@ -68,6 +68,18 @@ const countStatus = (db, status) =>
 const firstWithStatus = (db, status) =>
   db.prepare('SELECT * FROM hub_projects WHERE status = ? ORDER BY approved_at, id LIMIT 1').get(status);
 
+// Polls open right now: proposals plus votes to cancel.
+export function openPolls(db) {
+  return countStatus(db, 'voting') +
+    db.prepare('SELECT count(*) AS n FROM hub_projects WHERE cancel_poll_message_id IS NOT NULL').get().n;
+}
+
+function assertPollRoom(db) {
+  if (openPolls(db) >= LIMITS.polls) {
+    throw new GameError(`There are already ${LIMITS.polls} polls open. Wait until one of them ends.`);
+  }
+}
+
 export function queueIsFull(db) {
   return countStatus(db, 'waiting_funds') >= LIMITS.queue;
 }
@@ -103,9 +115,7 @@ export function checkProposal(db, discordId, projectName) {
   }
   const prev = missingPrerequisite(db, project);
   if (prev) throw new GameError(`**${prev.name}** has to be built first.`);
-  if (countStatus(db, 'voting') >= LIMITS.polls) {
-    throw new GameError(`There are already ${LIMITS.polls} polls open. Wait until one of them ends.`);
-  }
+  assertPollRoom(db);
   if (queueIsFull(db)) throw new GameError(queueFullMessage(db));
   return { player, project };
 }
@@ -119,8 +129,75 @@ export function startVote(db, projectId, { playerId, channelId, messageId, endsA
 
 function backToAvailable(db, projectId) {
   db.prepare(`UPDATE hub_projects SET status = 'available', proposed_by = NULL, poll_channel_id = NULL,
-    poll_message_id = NULL, poll_ends_at = NULL, approved_at = NULL, build_finishes_on = NULL WHERE id = ?`)
+    poll_message_id = NULL, poll_ends_at = NULL, approved_at = NULL, build_finishes_on = NULL,
+    cancel_poll_channel_id = NULL, cancel_poll_message_id = NULL, cancel_poll_ends_at = NULL WHERE id = ?`)
     .run(projectId);
+}
+
+function clearCancelPoll(db, projectId) {
+  db.prepare(`UPDATE hub_projects SET cancel_poll_channel_id = NULL, cancel_poll_message_id = NULL,
+    cancel_poll_ends_at = NULL WHERE id = ?`).run(projectId);
+}
+
+// Puts an approved project back to available. A running build gives its costs back to the hub.
+function cancelApproved(db, p) {
+  const refunded = p.status === 'building' ? getCosts(db, p.id) : [];
+  for (const c of refunded) addToHub(db, c.item_id, c.qty);
+  backToAvailable(db, p.id);
+  return refunded;
+}
+
+// ---- Votes to cancel ----------------------------------------------------------------
+
+// A player asks to cancel the queued project. Once it's paid and under construction it
+// can't be cancelled by vote (only a DM can).
+export function checkCancelProposal(db, discordId, projectName) {
+  const player = requirePlayer(db, discordId);
+  if (!eligibleVoterIds(db).has(discordId)) {
+    throw new GameError('You need at least one character to start a vote. Add one with `/character add`.');
+  }
+  const project = findProject(db, projectName);
+  if (project.status === 'building') {
+    throw new GameError(`**${project.name}** is already paid for and under construction, so it can't be cancelled.`);
+  }
+  if (project.status !== 'waiting_funds') {
+    throw new GameError(`Only the project in the queue can be cancelled. **${project.name}** is ` +
+      `${STATUS_LABEL[project.status].toLowerCase()}.`);
+  }
+  if (project.cancel_poll_message_id) throw new GameError(`There's already a vote to cancel **${project.name}**.`);
+  assertPollRoom(db);
+  return { player, project };
+}
+
+export function startCancelVote(db, projectId, { channelId, messageId, endsAt }) {
+  db.prepare(`UPDATE hub_projects SET cancel_poll_channel_id = ?, cancel_poll_message_id = ?, cancel_poll_ends_at = ?
+    WHERE id = ? AND status = 'waiting_funds' AND cancel_poll_message_id IS NULL`)
+    .run(channelId, messageId, endsAt.toISOString(), projectId);
+}
+
+// Same rules as a proposal. Outcomes: 'cancelled', 'kept', 'open', or 'gone' (the project
+// was paid for and started, or was cancelled by a DM, while the vote ran).
+export function countCancelVote(db, projectId, { yesVoterIds, closed = false, now = new Date(), fraction = 0.5 }) {
+  return transaction(db, () => {
+    const project = getProject(db, projectId);
+    if (!project?.cancel_poll_message_id) return { outcome: 'gone', project };
+    if (project.status !== 'waiting_funds') {
+      clearCancelPoll(db, projectId);
+      return { outcome: 'gone', project };
+    }
+    const eligible = eligibleVoterIds(db);
+    const yes = [...new Set(yesVoterIds)].filter((id) => eligible.has(id)).length;
+    const needed = votesNeeded(eligible.size, fraction);
+    if (yes >= needed) {
+      backToAvailable(db, projectId);
+      return { outcome: 'cancelled', project, yes, needed };
+    }
+    if (closed || (project.cancel_poll_ends_at && now >= new Date(project.cancel_poll_ends_at))) {
+      clearCancelPoll(db, projectId);
+      return { outcome: 'kept', project, yes, needed };
+    }
+    return { outcome: 'open', project, yes, needed };
+  });
 }
 
 export function approve(db, projectId, now = new Date()) {
@@ -186,6 +263,7 @@ export function finishBuilds(db, { now = new Date(), timezone, resetHour } = {})
     const done = db.prepare(`SELECT * FROM hub_projects WHERE status = 'building' AND build_finishes_on <= ?`)
       .all(today);
     for (const p of done) db.prepare(`UPDATE hub_projects SET status = 'built' WHERE id = ?`).run(p.id);
+    // a vote to cancel it, if any, is left for the watcher to close
     return done;
   });
 }
@@ -287,10 +365,11 @@ export function dmCancel(db, name) {
     if (p.status === 'available' || p.status === 'built') {
       throw new GameError(`**${p.name}** is ${p.status}; there's nothing to cancel.`);
     }
-    const refunded = p.status === 'building' ? getCosts(db, p.id) : [];
-    for (const c of refunded) addToHub(db, c.item_id, c.qty);
-    backToAvailable(db, p.id);
-    return { project: p, refunded };
+    if (p.status === 'voting') {
+      backToAvailable(db, p.id);
+      return { project: p, refunded: [] };
+    }
+    return { project: p, refunded: cancelApproved(db, p) };
   });
 }
 
