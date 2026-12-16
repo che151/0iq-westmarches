@@ -27,8 +27,11 @@ export async function execute(interaction, { db }) {
     lines.push('', '🏅 **Top contributors**');
     top.forEach((r, i) => {
       const parts = [r.coins ? formatCoins(r.coins) : null, r.items ? `${r.items} item${r.items === 1 ? '' : 's'}` : null];
-      lines.push(`${i + 1}. ${r.name}: ${parts.filter(Boolean).join(' + ')}`);
+      lines.push(`${i + 1}. <@${r.discord_id}>: ${parts.filter(Boolean).join(' + ')}`);
     });
   }
-  await interaction.reply({ content: fitMessage(lines, 'Use a search to narrow it down.') });
+  await interaction.reply({
+    content: fitMessage(lines, 'Use a search to narrow it down.'),
+    allowedMentions: { parse: [] }, // show the @names without pinging anyone
+  });
 }

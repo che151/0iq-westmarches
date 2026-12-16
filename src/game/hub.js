@@ -65,7 +65,7 @@ export function getHub(db, search = '') {
 // Who has given the most: gold in cp, and number of items.
 export function topContributors(db, limit = 5) {
   return db.prepare(`
-    SELECT p.name,
+    SELECT p.name, p.discord_id,
            SUM(CASE WHEN i.name = 'Coins' THEN c.qty ELSE 0 END) AS coins,
            SUM(CASE WHEN i.name = 'Coins' THEN 0 ELSE c.qty END) AS items
     FROM contributions c JOIN players p ON p.id = c.player_id JOIN items i ON i.id = c.item_id
