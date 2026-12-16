@@ -29,6 +29,8 @@ const PLAYER = [
 ];
 
 const DM = [
+  ['/quest new', 'write a quest step by step and post it; players sign up with a button'],
+  ['/quest mine', 'your quests: edit them, see sign-ups, close or reopen them'],
   ['/dm give · take', 'items or gold, e.g. session loot'],
   ['/dm reset-action · finish-craft', "undo a player's action, or finish their craft now"],
   ['/dm project approve · cancel · finish', 'skip a vote, stop a project (a build refunds the hub), finish a build now'],

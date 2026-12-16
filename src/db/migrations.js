@@ -30,6 +30,35 @@ export const migrations = [
       ALTER TABLE hub_projects ADD COLUMN cancel_poll_message_id TEXT;  -- approved project (queued or
       ALTER TABLE hub_projects ADD COLUMN cancel_poll_ends_at TEXT;     -- under construction)`,
   },
+  {
+    version: 4,
+    name: 'quest board',
+    sql: `
+      CREATE TABLE quests (
+        id          INTEGER PRIMARY KEY,
+        dm_discord_id TEXT NOT NULL,           -- who wrote it
+        status      TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','open','closed')),
+        title       TEXT,
+        giver       TEXT,                      -- the quest giver, in-world
+        description TEXT,
+        type        TEXT,
+        continent   TEXT,
+        min_players INTEGER, max_players INTEGER,
+        min_level   INTEGER, max_level   INTEGER,
+        session_at  TEXT,                      -- ISO time of the session, if set
+        reward      TEXT,
+        channel_id  TEXT, message_id TEXT,     -- the public post
+        created_at  TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE TABLE quest_signups (
+        quest_id     INTEGER NOT NULL REFERENCES quests(id) ON DELETE CASCADE,
+        player_id    INTEGER NOT NULL REFERENCES players(id),
+        character_id INTEGER REFERENCES characters(id) ON DELETE SET NULL,
+        status       TEXT NOT NULL DEFAULT 'in' CHECK (status IN ('in','denied')),
+        signed_at    TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (quest_id, player_id)
+      );`,
+  },
 ];
 
 export function migrate(db) {

@@ -1,0 +1,170 @@
+// The quest board: DMs write a quest (draft), post it, players sign up with one of their PCs,
+// and DMs can see who signed up and deny someone.
+import { GameError } from './errors.js';
+import { listCharacters, requirePlayer } from './players.js';
+import { localTimeToDate } from './time.js';
+import { transaction } from '../db/index.js';
+
+export const QUEST_TYPES = ['Combat', 'Exploration', 'Investigation', 'Social', 'Dungeon', 'Hunt', 'Escort', 'Heist', 'Other'];
+export const CONTINENTS = ['Drakmora', 'Vaelthoria', 'Veylmoor', 'The hub', 'Several'];
+
+export function getQuest(db, id) {
+  const q = db.prepare('SELECT * FROM quests WHERE id = ?').get(Number(id));
+  if (!q) throw new GameError('That quest no longer exists.');
+  return q;
+}
+
+export function createDraft(db, dmDiscordId) {
+  const id = db.prepare('INSERT INTO quests (dm_discord_id) VALUES (?)').run(dmDiscordId).lastInsertRowid;
+  return getQuest(db, id);
+}
+
+// "3-5", "3 – 5", "4", "3+" -> [min, max] (max null for "3+"); "" -> [null, null]
+export function parseRange(text, what) {
+  const t = String(text ?? '').trim();
+  if (!t) return [null, null];
+  let m = t.match(/^(\d+)\s*(?:-|–|—|to|a)\s*(\d+)$/i);
+  if (m) {
+    const [a, b] = [Number(m[1]), Number(m[2])];
+    if (a > b) throw new GameError(`The ${what} range goes from low to high, like \`3-5\`.`);
+    return [a, b];
+  }
+  if ((m = t.match(/^(\d+)\s*\+$/))) return [Number(m[1]), null];
+  if ((m = t.match(/^(\d+)$/))) return [Number(m[1]), Number(m[1])];
+  throw new GameError(`Write the ${what} like \`3-5\`, \`4\` or \`3+\`.`);
+}
+
+export function formatRange(min, max) {
+  if (min == null && max == null) return null;
+  if (max == null) return `${min}+`;
+  if (min == null || min === max) return String(max);
+  return `${min}–${max}`;
+}
+
+// "2026-12-20 19:00" or "20/12/2026 19:00" (or without the year) in the game's timezone -> ISO
+export function parseSessionTime(text, timezone, now = new Date()) {
+  const t = String(text ?? '').trim();
+  if (!t) return null;
+  let m = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T]+(\d{1,2})[:.h](\d{2}))?$/);
+  let parts;
+  if (m) parts = { year: +m[1], month: +m[2], day: +m[3], hour: +(m[4] ?? 0), minute: +(m[5] ?? 0) };
+  else if ((m = t.match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?(?:\s+(\d{1,2})[:.h](\d{2}))?$/))) {
+    parts = { year: m[3] ? +m[3] : now.getUTCFullYear(), month: +m[2], day: +m[1], hour: +(m[4] ?? 0), minute: +(m[5] ?? 0) };
+  } else {
+    throw new GameError('Write the date like `20/12 19:00` or `2026-12-20 19:00`.');
+  }
+  if (parts.month < 1 || parts.month > 12 || parts.day < 1 || parts.day > 31 || parts.hour > 23 || parts.minute > 59) {
+    throw new GameError(`"${t}" isn't a real date and time.`);
+  }
+  let date = localTimeToDate(parts, timezone);
+  // "20/12" without a year that's already past means next year
+  if (!m[3] && !/^\d{4}-/.test(t) && date < now) date = localTimeToDate({ ...parts, year: parts.year + 1 }, timezone);
+  return date.toISOString();
+}
+
+const EDITABLE = ['title', 'giver', 'description', 'type', 'continent', 'min_players', 'max_players',
+  'min_level', 'max_level', 'session_at', 'reward'];
+
+export function updateQuest(db, id, fields) {
+  const q = getQuest(db, id);
+  const set = Object.entries(fields).filter(([k]) => EDITABLE.includes(k));
+  if (!set.length) return q;
+  for (const [k, v] of set) {
+    const clean = typeof v === 'string' ? (v.trim() || null) : v;
+    db.prepare(`UPDATE quests SET ${k} = ? WHERE id = ?`).run(clean, q.id);
+  }
+  return getQuest(db, id);
+}
+
+// From the "Details" form: text ranges and a date
+export function updateQuestDetails(db, id, { players, level, when, reward }, timezone) {
+  const [minP, maxP] = parseRange(players, 'players');
+  const [minL, maxL] = parseRange(level, 'level');
+  if (minL != null && (minL < 1 || (maxL ?? minL) > 20)) throw new GameError('Levels go from 1 to 20.');
+  return updateQuest(db, id, {
+    min_players: minP, max_players: maxP, min_level: minL, max_level: maxL,
+    session_at: parseSessionTime(when, timezone), reward,
+  });
+}
+
+export function markPosted(db, id, { channelId, messageId }) {
+  const q = getQuest(db, id);
+  if (!q.title) throw new GameError('Give the quest a title first (✏️ Basics).');
+  db.prepare("UPDATE quests SET status = 'open', channel_id = ?, message_id = ? WHERE id = ?").run(channelId, messageId, q.id);
+  return getQuest(db, id);
+}
+
+export function setOpen(db, id, open) {
+  const q = getQuest(db, id);
+  if (q.status === 'draft') throw new GameError("That quest hasn't been posted yet.");
+  db.prepare('UPDATE quests SET status = ? WHERE id = ?').run(open ? 'open' : 'closed', q.id);
+  return getQuest(db, id);
+}
+
+export function deleteDraft(db, id) {
+  const q = getQuest(db, id);
+  if (q.status !== 'draft') throw new GameError('Only drafts can be discarded.');
+  db.prepare('DELETE FROM quests WHERE id = ?').run(q.id);
+}
+
+// Quests of one DM: drafts and posted ones, newest first.
+export function questsOf(db, dmDiscordId) {
+  return db.prepare('SELECT * FROM quests WHERE dm_discord_id = ? ORDER BY id DESC LIMIT 25').all(dmDiscordId);
+}
+
+// ---- Sign-ups --------------------------------------------------------------------
+
+export function signups(db, questId) {
+  return db.prepare(`SELECT s.*, p.discord_id, p.name AS player_name, c.name AS character_name, c.sheet_url
+    FROM quest_signups s JOIN players p ON p.id = s.player_id LEFT JOIN characters c ON c.id = s.character_id
+    WHERE s.quest_id = ? ORDER BY s.signed_at, s.player_id`).all(Number(questId));
+}
+
+export function mySignup(db, questId, discordId) {
+  return signups(db, questId).find((s) => s.discord_id === discordId) ?? null;
+}
+
+// What the Sign up button needs to know about this person.
+export function signupState(db, questId, discordId) {
+  const quest = getQuest(db, questId);
+  const player = requirePlayer(db, discordId);
+  return { quest, player, characters: listCharacters(db, player.id), signup: mySignup(db, questId, discordId) };
+}
+
+export function signUp(db, questId, discordId, characterId) {
+  return transaction(db, () => {
+    const { quest, player, characters, signup } = signupState(db, questId, discordId);
+    if (quest.status !== 'open') throw new GameError('Sign-ups for this quest are closed.');
+    if (signup?.status === 'denied') {
+      throw new GameError('A DM declined your sign-up for this quest. Talk to them directly if you still want to join.');
+    }
+    const character = characters.find((c) => c.id === Number(characterId));
+    if (!character) throw new GameError("That isn't one of your PCs.");
+    db.prepare(`INSERT INTO quest_signups (quest_id, player_id, character_id) VALUES (?, ?, ?)
+      ON CONFLICT (quest_id, player_id) DO UPDATE SET character_id = excluded.character_id`)
+      .run(quest.id, player.id, character.id);
+    return { quest, character, changed: Boolean(signup) };
+  });
+}
+
+export function withdraw(db, questId, discordId) {
+  const { quest, player, signup } = signupState(db, questId, discordId);
+  if (!signup || signup.status !== 'in') throw new GameError("You're not signed up for this quest.");
+  db.prepare('DELETE FROM quest_signups WHERE quest_id = ? AND player_id = ?').run(quest.id, player.id);
+  return quest;
+}
+
+export function deny(db, questId, playerId) {
+  const quest = getQuest(db, questId);
+  const s = signups(db, questId).find((x) => x.player_id === Number(playerId));
+  if (!s) throw new GameError('That player is not signed up.');
+  db.prepare("UPDATE quest_signups SET status = 'denied' WHERE quest_id = ? AND player_id = ?").run(quest.id, s.player_id);
+  return { quest, signup: s };
+}
+
+// Undo a denial: they're back on the list.
+export function allow(db, questId, playerId) {
+  const quest = getQuest(db, questId);
+  db.prepare("UPDATE quest_signups SET status = 'in' WHERE quest_id = ? AND player_id = ?").run(quest.id, Number(playerId));
+  return quest;
+}

@@ -42,3 +42,20 @@ export function formatWait(ms) {
   if (!h) return `${m} min`;
   return m ? `${h} h ${m} min` : `${h} h`;
 }
+
+// How far `timezone` is ahead of UTC at a given moment, in ms.
+function offsetAt(ms, timezone) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
+    timeZone: timezone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit',
+  }).formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
+  return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - ms;
+}
+
+// A wall-clock time in `timezone` (e.g. 19:00 in Madrid) -> the real moment, as a Date.
+export function localTimeToDate({ year, month, day, hour = 0, minute = 0 }, timezone) {
+  const naive = Date.UTC(year, month - 1, day, hour, minute);
+  let ms = naive - offsetAt(naive, timezone);
+  ms = naive - offsetAt(ms, timezone); // second pass gets DST edges right
+  return new Date(ms);
+}

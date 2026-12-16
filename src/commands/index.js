@@ -11,9 +11,10 @@ import * as inventory from './inventory.js';
 import * as ping from './ping.js';
 import * as projects from './projects.js';
 import * as propose from './propose.js';
+import * as quest from './quest.js';
 import * as recipes from './recipes.js';
 import * as register from './register.js';
 import * as status from './status.js';
 import * as voteCancel from './vote-cancel.js';
 
-export const commands = [help, ping, register, character, inventory, gather, recipes, craft, status, contribute, hub, projects, propose, voteCancel, dm, admin];
+export const commands = [help, ping, register, character, inventory, gather, recipes, craft, status, contribute, hub, projects, propose, voteCancel, quest, dm, admin];
