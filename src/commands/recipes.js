@@ -12,8 +12,29 @@ export const data = new SlashCommandBuilder()
     .setDescription('Recipe, result, ingredient or category (smelting, alloy, gem cutting...)'))
   .addBooleanOption((o) => o.setName('craftable').setDescription('Only show what you can make right now'));
 
-const PAGE = 12;
+const PAGE = 8;
 const dayText = (d) => `${d} day${d === 1 ? '' : 's'}`;
+
+// Each recipe on one line, with its ingredients indented below it. Missing ones are marked ✗.
+function recipeTable(recipes, showMarks) {
+  const name = (r) => (r.name.length > 26 ? `${r.name.slice(0, 25)}…` : r.name);
+  const width = Math.max(6, ...recipes.map((r) => name(r).length));
+  const lines = [];
+  for (const r of recipes) {
+    const mark = showMarks ? (r.canCraft ? '✓ ' : '  ') : '';
+    lines.push(`${mark}${name(r).padEnd(width)}  ${String(r.days).padStart(2)}d`);
+    const missing = new Set(r.missing.map((m) => m.id));
+    const needs = r.inputs.map((i) => `${i.qty} ${i.name}${showMarks && missing.has(i.id) ? ' ✗' : ''}`);
+    // wrap the ingredient list so a line never gets much wider than the recipe line
+    let cur = '';
+    for (const n of needs) {
+      if (cur && (cur.length + n.length + 2) > Math.max(width, 24)) { lines.push(`    ${cur},`); cur = n; }
+      else cur = cur ? `${cur}, ${n}` : n;
+    }
+    lines.push(`    ${cur}`);
+  }
+  return '```\n' + lines.join('\n') + '\n```';
+}
 
 // state: { page, craftable, query } is carried in every button's customId
 const state = (s) => [s.page, s.craftable ? 1 : 0, s.query];
@@ -27,13 +48,11 @@ export function listView(db, discordId, { page = 0, craftable = false, query = '
   let body;
   if (!found.length) body = craftable ? "You can't craft anything right now with what you have." : `No recipes match "${query}".`;
   else {
-    body = table(p.items.map((r) => ({ ...r, ok: r.canCraft ? '✓' : '', d: `${r.days}d` })), [
-      ...(player ? [{ key: 'ok', title: '✓' }] : []),
-      { key: 'name', title: 'Recipe', max: 26 }, { key: 'd', title: 'Time', align: 'right' }]);
+    body = recipeTable(p.items, Boolean(player));
   }
   const filters = [craftable && 'only what you can make', query && `search: "${query}"`].filter(Boolean).join(' · ');
   const footer = found.length ? `-# Page ${p.page + 1}/${p.pages} · ${found.length} recipes${filters ? ` · ${filters}` : ''}` +
-    (player ? ' · ✓ = you have everything' : '') : null;
+    (player ? ' · ✓ = you have everything, ✗ = missing' : '') : null;
 
   const pick = p.items.length ? new StringSelectMenuBuilder().setCustomId(cid('recipes', 'show', ...state(s)))
     .setPlaceholder('See a recipe…')
