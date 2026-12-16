@@ -11,16 +11,17 @@ Needs Node.js 22.13 or newer (any later version, including 26, works). The datab
 
 1. `npm install`
 2. Copy `.env.example` to `.env` and fill in `DISCORD_TOKEN`, `CLIENT_ID` and `GUILD_ID`. **Never commit `.env` or share the token.** On a hosting site, put these in its secrets/environment settings instead.
-3. `npm run build-db` creates `westmarches.db` with all items, gather tables and recipes (only once; it won't overwrite an existing database).
+3. (Optional) `npm run build-db` creates `westmarches.db` with all items, gather tables, recipes and projects. `npm start` does this by itself the first time if there's no database yet. It never overwrites an existing one.
 4. `npm run deploy-commands` registers the slash commands on your server (again whenever commands change).
 5. `npm start`
 
 `npm test` runs the tests. They need no Discord token.
 
-## Commands so far
+## Commands
 
 | Command | Who | What it does |
 | --- | --- | --- |
+| `/help` | Anyone | What the bot does and its commands (DMs also see the DM tools) |
 | `/register` | Anyone | Join the game |
 | `/character add / sheet / list / remove` | Players | Manage your characters and their sheet links |
 | `/inventory [search]` | Players | Your items and gold; search by type (`gem`, `ores`, `herb`...) or name |
@@ -56,6 +57,49 @@ The bot checks polls, funds and builds once a minute. A building's level 2 can o
 
 The starting list is in `db/data/projects.tsv` (made-up test projects for now). Edit it in a spreadsheet, then run `npm run load-projects` to add the new rows to an existing database. Projects already in the database are skipped, so changes made with `/dm project` are never overwritten.
 
+## Backups
+
+Once a day the bot saves a copy of the database in `BACKUP_DIR` (default `./backups`), named `westmarches-YYYY-MM-DD.db`. It keeps the last `BACKUP_KEEP` days (default 14). `npm run backup` makes an extra copy right away, named `manual-…`, and those are never deleted automatically. Copies are safe to take while the bot is running.
+
+Backups on the same disk don't help if that disk is lost, so now and then download one to your own computer.
+
+To restore a backup:
+1. Stop the bot.
+2. Delete `westmarches.db`, `westmarches.db-wal` and `westmarches.db-shm`.
+3. Copy the backup in its place, named `westmarches.db`.
+4. Start the bot.
+
+## Hosting
+
+The host needs:
+- **Node.js 22.13 or newer.**
+- **To be always on.** The bot keeps a connection to Discord open and checks crafts, polls and builds every minute. Free tiers that put apps to sleep won't work.
+- **A disk that survives restarts and redeploys.** The game is one SQLite file. On many app platforms the disk is wiped on every deploy, unless you attach a "volume" or "persistent disk". Point `DB_PATH` and `BACKUP_DIR` into that volume, for example `DB_PATH=/data/westmarches.db` and `BACKUP_DIR=/data/backups`.
+- **Settings as secrets.** Put the values from `.env.example` in the host's environment/secrets settings, never in the repo.
+
+It's small: about 100 MB of memory is plenty.
+
+**Option A: a small VPS** (a cheap Linux server from any provider). This is the most control for the least money.
+```
+# once
+sudo apt install -y git && curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash - && sudo apt install -y nodejs
+git clone https://github.com/che151/0iq-westmarches.git && cd 0iq-westmarches
+npm ci --omit=dev
+nano .env                      # paste the settings
+npm run deploy-commands
+sudo npm install -g pm2
+pm2 start npm --name westmarches -- start
+pm2 save && pm2 startup        # restart it when the server reboots
+
+# updating
+git pull && npm ci --omit=dev && npm run deploy-commands && pm2 restart westmarches
+```
+`pm2 logs westmarches` shows the console.
+
+**Option B: an app platform** (any host that runs a Node app from GitHub and offers a persistent volume). Set the start command to `npm start`, add the settings as environment variables, attach a volume, and point `DB_PATH` and `BACKUP_DIR` into it. Run `npm run deploy-commands` once from your own computer, with the same `.env`, whenever commands change.
+
+Either way, after the first start, run `npm run load-projects` only if you change `db/data/projects.tsv` later. A new database already includes the projects.
+
 ## Database updates
 
 New tables or columns go in `src/db/migrations.js`, never by editing `db/schema.sql` alone. The bot applies them automatically on startup, so an existing `westmarches.db` keeps its players and items.
@@ -67,6 +111,7 @@ db/schema.sql         the tables
 db/data/*.tsv         items, the d100 forage/mining tables, recipes and hub projects (open in any spreadsheet)
 scripts/build-db.js   builds the database from db/
 scripts/load-projects.js  adds new rows of projects.tsv to an existing database
+scripts/backup.js     npm run backup
 scripts/deploy-commands.js
 src/index.js          starts the bot
 src/projectWatch.js   the once-a-minute check of polls, funds and builds
