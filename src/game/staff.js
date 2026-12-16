@@ -139,3 +139,45 @@ export function hubTake(db, itemName, amount) {
 }
 
 export { isCoins };
+
+// ---- reverting a contribution to the hub (a player's mistake) ---------------------------------
+
+// The latest contributions (optionally one player's), each saying whether the hub still has enough to give it back.
+export function recentContributions(db, { discordId = null, limit = 10 } = {}) {
+  return db.prepare(`
+    SELECT c.id, c.qty, c.at, c.item_id, i.name AS item_name, p.name AS player_name, p.discord_id,
+           COALESCE(h.qty, 0) AS hub_has
+    FROM contributions c JOIN items i ON i.id = c.item_id JOIN players p ON p.id = c.player_id
+    LEFT JOIN hub_inventory h ON h.item_id = c.item_id
+    WHERE (? IS NULL OR p.discord_id = ?)
+    ORDER BY c.id DESC LIMIT ?`).all(discordId, discordId, limit)
+    .map((c) => ({ ...c, revertible: c.hub_has >= c.qty }));
+}
+
+export function getContribution(db, id) {
+  const c = db.prepare(`
+    SELECT c.id, c.qty, c.at, c.item_id, c.player_id, i.name AS item_name, p.name AS player_name, p.discord_id
+    FROM contributions c JOIN items i ON i.id = c.item_id JOIN players p ON p.id = c.player_id
+    WHERE c.id = ?`).get(Number(id));
+  if (!c) throw new GameError('That contribution was already reverted.');
+  return c;
+}
+
+// Gives the items back to the player, only if the hub still has them all
+// (so nothing already spent on a building can be taken back).
+export function revertContribution(db, id) {
+  return transaction(db, () => {
+    const c = getContribution(db, id);
+    const has = hubQty(db, c.item_id);
+    if (has < c.qty) {
+      const item = { name: c.item_name };
+      throw new GameError(`The hub only has ${showQty(item, has)} now, so ${showQty(item, c.qty)} can't be given back. ` +
+        'Part of it was probably spent on a project.');
+    }
+    removeFromHub(db, c.item_id, c.qty);
+    db.prepare(`INSERT INTO player_inventory (player_id, item_id, qty) VALUES (?, ?, ?)
+      ON CONFLICT (player_id, item_id) DO UPDATE SET qty = qty + excluded.qty`).run(c.player_id, c.item_id, c.qty);
+    db.prepare('DELETE FROM contributions WHERE id = ?').run(c.id);
+    return c;
+  });
+}

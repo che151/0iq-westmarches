@@ -2,12 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { freshDb } from './helpers.js';
 import { addCharacter, isBanned, registerPlayer, removeCharacter } from '../src/game/players.js';
-import { dmGive } from '../src/game/inventory.js';
+import { dmGive, getQty } from '../src/game/inventory.js';
+import { contribute, hubQty, removeFromHub } from '../src/game/hub.js';
 import { eligibleVoterIds } from '../src/game/projects.js';
 import { createDraft, markPosted, signUp, signups, updateQuest } from '../src/game/quests.js';
 import {
   banCharacter, banPlayer, deleteCharacter, hubGive, hubItems, hubTake, logAction, playerItems, recentLog,
-  renamePlayer, takeFromPlayer, unbanCharacter, unbanPlayer,
+  recentContributions, renamePlayer, revertContribution, takeFromPlayer, unbanCharacter, unbanPlayer,
 } from '../src/game/staff.js';
 
 function setup(t) {
@@ -76,4 +77,23 @@ test('the staff log, newest first, per player', (t) => {
   assert.deepEqual(recentLog(db).rows.map((r) => r.action), ['take', 'hub add', 'give']);
   assert.equal(recentLog(db, { target: '1' }).total, 2);
   assert.equal(recentLog(db, { size: 2 }).pages, 2);
+});
+
+test('revert a contribution only while the hub still has it', (t) => {
+  const { db } = setup(t);
+  dmGive(db, '1', 'Granite', '10');
+  dmGive(db, '2', 'Granite', '3');
+  contribute(db, '1', 'Granite', '6');
+  contribute(db, '2', 'Granite', '3');
+  const granite = db.prepare("SELECT id FROM items WHERE name = 'Granite'").get().id;
+  assert.deepEqual(recentContributions(db).map((c) => [c.player_name, c.qty, c.revertible]), [['Bo', 3, true], ['Ana', 6, true]]);
+  assert.equal(recentContributions(db, { discordId: '1' }).length, 1);
+  removeFromHub(db, granite, 4); // spent on a project: 5 left
+  const [bo, ana] = recentContributions(db);
+  assert.deepEqual([bo.revertible, ana.revertible], [true, false]);
+  assert.throws(() => revertContribution(db, ana.id), /only has 5 Granite/);
+  revertContribution(db, bo.id);
+  assert.equal(getQty(db, 2, granite), 3);
+  assert.equal(hubQty(db, granite), 2);
+  assert.throws(() => revertContribution(db, bo.id), /already reverted/);
 });

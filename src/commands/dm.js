@@ -12,7 +12,9 @@ import { isAdmin, requireAdmin, requireDm } from './util.js';
 import { nextReset } from '../game/time.js';
 import { fundProjects, tellWaiting } from '../projectWatch.js';
 import { logAction, showQty, takeFromPlayer } from '../game/staff.js';
-import { form, PLAYER_ACTIONS, playerCard, playerWidget } from './staff-ui.js';
+import {
+  CONTRIB_ACTIONS, contributionsView, contributionWidget, form, PLAYER_ACTIONS, playerCard, playerWidget,
+} from './staff-ui.js';
 
 const target = (o) => o.setName('player').setDescription('Which player').setRequired(true);
 const item = (o) => o.setName('item').setDescription('Item name, or "gold"').setRequired(true).setAutocomplete(true);
@@ -26,6 +28,9 @@ export const data = new SlashCommandBuilder()
   .setDescription('DM tools')
   .addSubcommand((s) => s.setName('player').setDescription("A player's card: inventory, PCs, today's action, and buttons to manage them")
     .addUserOption(target))
+  .addSubcommand((s) => s.setName('contributions')
+    .setDescription('The latest contributions to the hub, to revert one made by mistake')
+    .addUserOption((o) => o.setName('player').setDescription('Only this player\'s contributions')))
   .addSubcommand((s) => s.setName('give').setDescription('Give a player items or gold (leave item empty for a form)')
     .addUserOption(target).addStringOption(optional(item)).addStringOption(optional(amount)))
   .addSubcommand((s) => s.setName('take').setDescription('Take items or gold from a player (leave item empty to pick from their inventory)')
@@ -84,6 +89,7 @@ export async function execute(interaction, ctx) {
     return postPanel(interaction, clock);
   }
   const user = interaction.options.getUser('player');
+  if (sub === 'contributions') return interaction.reply(contributionsView(db, user?.id ?? null));
   const admin = isAdmin(interaction, config);
   if (sub === 'player') return interaction.reply(playerCard(db, user.id, { admin, clock }));
   if ((sub === 'give' || sub === 'take') && !interaction.options.getString('item')) {
@@ -236,6 +242,7 @@ export async function handleWidget(interaction, ctx) {
   const { db, config } = ctx;
   const [, action, id] = interaction.customId.split(':');
   if (PLAYER_ACTIONS.has(action)) return playerWidget(interaction, ctx);
+  if (CONTRIB_ACTIONS.has(action)) return contributionWidget(interaction, ctx);
   requireAdmin(interaction, config);
   if (action !== 'projectform') return;
   const f = (k) => interaction.fields.getTextInputValue(k);

@@ -1,7 +1,7 @@
 // Screens for DMs and admins: the player card (inventory, PCs, today's action, give/take, bans),
 // the hub fund card (admins add or take), and the staff log.
 import {
-  ActionRowBuilder, ModalBuilder, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle,
+  ActionRowBuilder, ModalBuilder, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle, UserSelectMenuBuilder,
 } from 'discord.js';
 import { ButtonStyle, button, card, cid, COLORS, line, row, table, text, view } from '../ui/kit.js';
 import { getStatus, finishCraftNow, resetAction } from '../game/actions.js';
@@ -10,7 +10,7 @@ import { formatCoins } from '../game/money.js';
 import { listCharacters, requirePlayer } from '../game/players.js';
 import { formatWait } from '../game/time.js';
 import {
-  banCharacter, banPlayer, deleteCharacter, getCharacter, hubGive, hubItems, hubTake, logAction, playerItems,
+  banCharacter, banPlayer, deleteCharacter, getCharacter, getContribution, recentContributions, revertContribution, hubGive, hubItems, hubTake, logAction, playerItems,
   recentLog, renamePlayer, showQty, takeFromPlayer, unbanCharacter, unbanPlayer,
 } from '../game/staff.js';
 import { GameError } from '../game/errors.js';
@@ -335,3 +335,51 @@ export async function adminWidget(interaction, ctx) {
     default:
   }
 }
+
+// ---- reverting contributions (DMs) ----------------------------------------------------------
+
+export function contributionsView(db, discordId = null, notice = null) {
+  const list = recentContributions(db, { discordId });
+  const lines = list.map((c) => `${c.revertible ? '↩️' : '🔒'} ${ts(c.at, 'd')} ${ts(c.at, 't')} · <@${c.discord_id}> gave ` +
+    `**${showQty({ name: c.item_name }, c.qty)}**` + (c.revertible ? '' : ` · the hub only has ${showQty({ name: c.item_name }, c.hub_has)} now`));
+  const revertible = list.filter((c) => c.revertible);
+  const filter = new UserSelectMenuBuilder().setCustomId(cid('dm', 'contribfilter')).setPlaceholder('Filter by player…');
+  return view(
+    card(COLORS.gold,
+      text(`## 🤝 Latest contributions${discordId ? ` by <@${discordId}>` : ''}` + (notice ? `\n${notice}` : '')),
+      text(lines.length ? lines.join('\n') : '*No contributions yet.*'),
+      text('-# The last 10. ↩️ can be reverted; 🔒 can\'t, because the hub no longer has all of it (probably spent on a project).')),
+    revertible.length && row(new StringSelectMenuBuilder().setCustomId(cid('dm', 'contribpick', discordId))
+      .setPlaceholder('Revert a contribution…')
+      .addOptions(revertible.map((c) => ({ value: String(c.id),
+        label: `${c.player_name}: ${showQty({ name: c.item_name }, c.qty)}`.slice(0, 100),
+        description: `#${c.id} · ${c.at.slice(0, 16)} UTC` })))),
+    row(filter),
+    discordId && row(button(cid('dm', 'contribs'), '✖ Show everyone')),
+  );
+}
+
+export async function contributionWidget(interaction, { db, config }) {
+  requireDm(interaction, config);
+  const [, action, extra, id] = interaction.customId.split(':');
+  const who = extra || null;
+  switch (action) {
+    case 'contribs': return interaction.update(contributionsView(db, who));
+    case 'contribfilter': return interaction.update(contributionsView(db, interaction.values[0]));
+    case 'contribpick': {
+      const c = getContribution(db, interaction.values[0]);
+      return interaction.update(view(
+        card(COLORS.red, text(`## ↩️ Revert this contribution?\n<@${c.discord_id}> gave **${showQty({ name: c.item_name }, c.qty)}** ` +
+          `on ${ts(c.at, 'f')}.\nIt goes back from the hub fund to their inventory, and off the top contributors list.`)),
+        row(button(cid('dm', 'contribyes', who ?? '', c.id), 'Revert it', ButtonStyle.Danger), button(cid('dm', 'contribs', who ?? ''), 'Cancel'))));
+    }
+    case 'contribyes': {
+      const c = revertContribution(db, id);
+      logAction(db, interaction.user.id, 'revert contribution', { target: c.discord_id, details: showQty({ name: c.item_name }, c.qty) });
+      return interaction.update(contributionsView(db, who,
+        `✅ Gave **${showQty({ name: c.item_name }, c.qty)}** back to <@${c.discord_id}>.`));
+    }
+    default:
+  }
+}
+export const CONTRIB_ACTIONS = new Set(['contribs', 'contribfilter', 'contribpick', 'contribyes']);

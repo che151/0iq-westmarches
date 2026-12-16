@@ -33,6 +33,7 @@ const DM = [
   ['/quest mine', 'your quests: edit them, see sign-ups, close or reopen them'],
   ['/dm player', "a player's card: inventory, PCs and today's action, with buttons to give, take, undo or finish"],
   ['/dm give · take', 'items or gold, e.g. session loot (leave the item empty for a form or their inventory)'],
+  ['/dm contributions', 'the last 10 hub contributions (filter by player) to revert one made by mistake'],
   ['/dm reset-action · finish-craft', "undo a player's action, or finish their craft now"],
   ['/dm project approve · cancel · finish', 'skip a vote, stop a project (a build refunds the hub), finish a build now'],
 ];
