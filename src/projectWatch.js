@@ -3,7 +3,7 @@
 import { RESTJSONErrorCodes } from 'discord.js';
 import { dayStartsAt } from './game/actions.js';
 import {
-  countVote, finishBuilds, formatCost, fundingShortfall, getProject, startFundedProjects,
+  countVote, currentBuild, finishBuilds, formatCost, fundingShortfall, getProject, startFundedProjects,
 } from './game/projects.js';
 
 const GONE = new Set([RESTJSONErrorCodes.UnknownMessage, RESTJSONErrorCodes.UnknownChannel]);
@@ -55,8 +55,14 @@ export async function fundProjects({ db, clock, announce }) {
 export async function tellWaiting({ db, announce }, id) {
   const p = getProject(db, id);
   if (p?.status !== 'waiting_funds') return;
-  await tell(announce, p, `💰 **${p.name}** is waiting for funds. The hub still needs: ${missingText(db, p.id)}. ` +
-    'Help out with `/contribute`.');
+  const missing = missingText(db, p.id);
+  const busy = currentBuild(db);
+  if (!missing) {
+    await tell(announce, p, `⏳ **${p.name}** is fully funded and next in line. Construction starts once **${busy.name}** is finished.`);
+    return;
+  }
+  await tell(announce, p, `💰 **${p.name}** is waiting for funds. The hub still needs: ${missing}. ` +
+    'Help out with `/contribute`.' + (busy ? ` It'll start after **${busy.name}** is finished.` : ''));
 }
 
 export async function projectTick(client, ctx) {
@@ -72,6 +78,10 @@ export async function projectTick(client, ctx) {
         approved.push(project.id);
         await tell(announce, project,
           `✅ The players approved **${project.name}** with ${r.yes} yes vote${r.yes === 1 ? '' : 's'}!`);
+      } else if (r.outcome === 'queue_full') {
+        if (poll.message && !poll.closed) await poll.message.poll.end().catch(() => {});
+        await tell(announce, project, `⚠️ **${project.name}** got enough votes, but another project already took ` +
+          'the queue spot. It can be proposed again once that one starts construction.');
       } else if (r.outcome === 'rejected') {
         await tell(announce, project,
           `❌ **${project.name}** wasn't approved (${r.yes} of ${r.needed} yes votes needed). It can be proposed again.`);
@@ -81,10 +91,10 @@ export async function projectTick(client, ctx) {
     }
   }
 
-  await fundProjects(ctx);
-  for (const id of approved) await tellWaiting(ctx, id);
-
+  // Finish first, so the queued project can start the same minute.
   for (const p of finishBuilds(db, { now, ...ctx.clock })) {
     await tell(announce, p, `🎉 **${p.name}** is built!`);
   }
+  await fundProjects(ctx);
+  for (const id of approved) await tellWaiting(ctx, id);
 }

@@ -60,13 +60,6 @@ test('who can propose what', (t) => {
 
 test('a poll passes with enough eligible yes votes and fails when it closes without them', (t) => {
   const db = setup(t);
-  const p = propose(db, '1', 'Lighthouse');
-  // Cy's vote and a stranger's don't count; 2 eligible players need 1 yes
-  assert.equal(countVote(db, p.id, { yesVoterIds: ['3', '99'] }).outcome, 'open');
-  const r = countVote(db, p.id, { yesVoterIds: ['2', '3'] });
-  assert.deepEqual([r.outcome, r.yes, r.needed], ['approved', 1, 1]);
-  assert.equal(findProject(db, 'Lighthouse').status, 'waiting_funds');
-
   const h = propose(db, '2', 'Herb Garden');
   assert.equal(countVote(db, h.id, { yesVoterIds: [], closed: true }).outcome, 'rejected');
   const garden = findProject(db, 'Herb Garden');
@@ -75,40 +68,58 @@ test('a poll passes with enough eligible yes votes and fails when it closes with
   // the time limit also closes it, even if Discord hasn't said so yet
   propose(db, '2', 'Herb Garden', at('2026-12-16T12:00:00Z'));
   assert.equal(countVote(db, h.id, { yesVoterIds: [], now: at('2026-12-18T12:00:01Z') }).outcome, 'rejected');
-});
 
-test('approved projects are paid as soon as the fund covers them, then built on their day', (t) => {
-  const db = setup(t);
-  setCost(db, 'Herb Garden', 'gold', '10 gp');
-  setCost(db, 'Herb Garden', 'Greenleaf', '0');
-  setCost(db, 'Herb Garden', 'Limestone', '0');
-  dmApprove(db, 'Lighthouse', { now: at('2026-12-16T10:00:00Z') });
-  dmApprove(db, 'Herb Garden', { now: at('2026-12-16T11:00:00Z') });
-  dmGive(db, '1', 'gold', '50 gp');
-  contribute(db, '1', 'gold', '50 gp');
-  // The Lighthouse was approved first but the fund can't cover it, so it doesn't hold up the garden
-  const started = startFundedProjects(db, { now: at('2026-12-16T12:00:00Z'), ...clock });
-  assert.deepEqual(started.map((p) => [p.name, p.build_finishes_on]), [['Herb Garden', '2026-12-18']]);
-  assert.equal(getHub(db).coins, 4000);
+  const p = propose(db, '1', 'Lighthouse');
+  // Cy's vote and a stranger's don't count; 2 eligible players need 1 yes
+  assert.equal(countVote(db, p.id, { yesVoterIds: ['3', '99'] }).outcome, 'open');
+  const r = countVote(db, p.id, { yesVoterIds: ['2', '3'] });
+  assert.deepEqual([r.outcome, r.yes, r.needed], ['approved', 1, 1]);
   assert.equal(findProject(db, 'Lighthouse').status, 'waiting_funds');
-
-  assert.deepEqual(finishBuilds(db, { now: at('2026-12-18T05:59:00Z'), ...clock }), []); // 06:59 Madrid
-  assert.deepEqual(finishBuilds(db, { now: at('2026-12-18T06:00:00Z'), ...clock }).map((p) => p.name), ['Herb Garden']);
-  assert.equal(findProject(db, 'Herb Garden').status, 'built');
 });
 
-test('when two projects need the same thing, the one approved first is paid first', (t) => {
+test('at most 2 polls open at once', (t) => {
+  const db = setup(t);
+  propose(db, '1', 'Lighthouse');
+  propose(db, '1', 'Herb Garden');
+  assert.throws(() => checkProposal(db, '2', 'Docks level 1'), /already 2 polls open/);
+});
+
+test('one project in the queue: no new proposals or approvals while it waits', (t) => {
+  const db = setup(t);
+  const l = propose(db, '1', 'Lighthouse');
+  const h = propose(db, '1', 'Herb Garden');
+  assert.equal(countVote(db, l.id, { yesVoterIds: ['1'] }).outcome, 'approved');
+  // the other poll passes too, but the queue spot is taken
+  assert.equal(countVote(db, h.id, { yesVoterIds: ['1'] }).outcome, 'queue_full');
+  assert.equal(findProject(db, 'Herb Garden').status, 'available');
+  assert.throws(() => checkProposal(db, '1', 'Herb Garden'), /queue is full: \*\*Lighthouse\*\*/);
+  assert.throws(() => dmApprove(db, 'Herb Garden'), /queue is full/);
+});
+
+test('one build at a time: the queued project starts when the current one is finished', (t) => {
   const db = setup(t);
   for (const name of ['Herb Garden', 'Lighthouse']) {
     for (const c of ['Greenleaf', 'Limestone', 'Granite', 'Marble', 'Copper Ingot']) setCost(db, name, c, '0');
     setCost(db, name, 'gold', '10 gp');
   }
-  dmApprove(db, 'Lighthouse', { now: at('2026-12-16T10:00:00Z') });
-  dmApprove(db, 'Herb Garden', { now: at('2026-12-16T11:00:00Z') });
-  dmGive(db, '1', 'gold', '10 gp');
+  dmGive(db, '1', 'gold', '30 gp');
   contribute(db, '1', 'gold', 'all');
-  assert.deepEqual(startFundedProjects(db, clock).map((p) => p.name), ['Lighthouse']);
-  assert.equal(findProject(db, 'Herb Garden').status, 'waiting_funds');
+  dmApprove(db, 'Herb Garden');
+  const started = startFundedProjects(db, { now: at('2026-12-16T12:00:00Z'), ...clock });
+  assert.deepEqual(started.map((p) => [p.name, p.build_finishes_on]), [['Herb Garden', '2026-12-18']]);
+  assert.equal(getHub(db).coins, 2000);
+
+  // The Lighthouse is approved and the fund covers it, but the builders are busy
+  dmApprove(db, 'Lighthouse');
+  assert.deepEqual(startFundedProjects(db, clock), []);
+  assert.equal(findProject(db, 'Lighthouse').status, 'waiting_funds');
+  assert.equal(getHub(db).coins, 2000);
+
+  assert.deepEqual(finishBuilds(db, { now: at('2026-12-18T05:59:00Z'), ...clock }), []); // 06:59 Madrid
+  assert.deepEqual(finishBuilds(db, { now: at('2026-12-18T06:00:00Z'), ...clock }).map((p) => p.name), ['Herb Garden']);
+  assert.equal(findProject(db, 'Herb Garden').status, 'built');
+  assert.deepEqual(startFundedProjects(db, { now: at('2026-12-18T06:00:00Z'), ...clock }).map((p) => p.name), ['Lighthouse']);
+  assert.equal(getHub(db).coins, 1000);
 });
 
 test('cancelling a build refunds the hub', (t) => {

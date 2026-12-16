@@ -46,8 +46,9 @@ Command answers are always private: they appear in the chat where the command wa
 
 1. A player with at least one character runs `/propose`. The bot posts a Discord poll that lasts 48 hours.
 2. Only registered players with a character count. The project is approved as soon as the "Yes" votes reach half of those players, rounded up (`VOTE_FRACTION`, default `0.5`), and the poll closes early. If the poll ends without enough votes, the project can be proposed again.
-3. An approved project is paid from the hub fund as soon as the fund has everything it needs. This happens right after the `/contribute` that completes it. If two projects need the same things, the one approved first is paid first.
-4. Construction takes the project's build days. It finishes at the daily reset hour, and the bot announces it.
+3. An approved project goes into the queue. When the fund has everything it needs and nothing else is under construction, it's paid from the fund and construction starts, right after the `/contribute` that completes it.
+4. Limits (`LIMITS` in `src/game/projects.js`): at most **2 polls** open, **1 project in the queue** and **1 under construction**. While the queue spot is taken, nothing new can be proposed or approved. If two polls pass, only the first gets the spot, and the other can be proposed again later.
+5. Construction takes the project's build days. It finishes at the daily reset hour, and the bot announces it.
 
 The bot checks polls, funds and builds once a minute. A building's level 2 can only be proposed once level 1 is built.
 

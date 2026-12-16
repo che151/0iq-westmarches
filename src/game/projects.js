@@ -10,6 +10,8 @@ import { addToHub, removeFromHub } from './hub.js';
 import { transaction } from '../db/index.js';
 
 export const POLL_HOURS = 48;
+// How many projects can be in each stage at once.
+export const LIMITS = { polls: 2, queue: 1, building: 1 };
 export const STATUS_LABEL = {
   available: 'Available', voting: 'Voting', waiting_funds: 'Approved, waiting for funds',
   building: 'Under construction', built: 'Built',
@@ -61,6 +63,21 @@ export function listProjects(db, { search = '', status = null } = {}) {
   return rows.map((p) => ({ ...p, costs: getCosts(db, p.id), blockedBy: missingPrerequisite(db, p) }));
 }
 
+const countStatus = (db, status) =>
+  db.prepare('SELECT count(*) AS n FROM hub_projects WHERE status = ?').get(status).n;
+const firstWithStatus = (db, status) =>
+  db.prepare('SELECT * FROM hub_projects WHERE status = ? ORDER BY approved_at, id LIMIT 1').get(status);
+
+export function queueIsFull(db) {
+  return countStatus(db, 'waiting_funds') >= LIMITS.queue;
+}
+
+function queueFullMessage(db) {
+  const queued = firstWithStatus(db, 'waiting_funds');
+  return `The queue is full: **${queued.name}** is already approved and waiting to be built. ` +
+    'New projects can be approved once its construction starts.';
+}
+
 // ---- Voting ---------------------------------------------------------------
 
 // Who may vote: registered players with at least one character.
@@ -86,6 +103,10 @@ export function checkProposal(db, discordId, projectName) {
   }
   const prev = missingPrerequisite(db, project);
   if (prev) throw new GameError(`**${prev.name}** has to be built first.`);
+  if (countStatus(db, 'voting') >= LIMITS.polls) {
+    throw new GameError(`There are already ${LIMITS.polls} polls open. Wait until one of them ends.`);
+  }
+  if (queueIsFull(db)) throw new GameError(queueFullMessage(db));
   return { player, project };
 }
 
@@ -109,7 +130,8 @@ export function approve(db, projectId, now = new Date()) {
 
 // Counts a poll. `yesVoterIds` are the Discord ids that voted yes; only eligible ones count.
 // `closed` is true when Discord says the poll is over. Returns the outcome:
-// 'approved' (enough yes votes), 'rejected' (closed without enough), or 'open'.
+// 'approved' (enough yes votes), 'rejected' (closed without enough), 'queue_full' (enough
+// votes, but another project took the queue spot first; it can be proposed again), or 'open'.
 export function countVote(db, projectId, { yesVoterIds, closed = false, now = new Date(), fraction = 0.5 }) {
   return transaction(db, () => {
     const project = getProject(db, projectId);
@@ -118,7 +140,10 @@ export function countVote(db, projectId, { yesVoterIds, closed = false, now = ne
     const yes = [...new Set(yesVoterIds)].filter((id) => eligible.has(id)).length;
     const needed = votesNeeded(eligible.size, fraction);
     let outcome = 'open';
-    if (yes >= needed) {
+    if (yes >= needed && queueIsFull(db)) {
+      backToAvailable(db, projectId);
+      outcome = 'queue_full';
+    } else if (yes >= needed) {
       approve(db, projectId, now);
       outcome = 'approved';
     } else if (closed || (project.poll_ends_at && now >= new Date(project.poll_ends_at))) {
@@ -131,14 +156,16 @@ export function countVote(db, projectId, { yesVoterIds, closed = false, now = ne
 
 // ---- Funding and building ---------------------------------------------------
 
-// Approved projects pay from the hub fund, in the order they were approved, as soon as
-// the fund has everything they need. One the fund can't cover yet doesn't block the others.
+// The queued project is paid from the hub fund and starts construction as soon as the fund
+// has everything it needs and nothing else is under construction.
 export function startFundedProjects(db, { now = new Date(), timezone, resetHour } = {}) {
   return transaction(db, () => {
     const started = [];
+    let free = LIMITS.building - countStatus(db, 'building');
     const waiting = db.prepare(`SELECT * FROM hub_projects WHERE status = 'waiting_funds'
       ORDER BY approved_at, id`).all();
     for (const p of waiting) {
+      if (free <= 0) break;
       const costs = getCosts(db, p.id);
       if (costs.some((c) => c.have < c.qty)) continue;
       for (const c of costs) removeFromHub(db, c.item_id, c.qty);
@@ -146,6 +173,7 @@ export function startFundedProjects(db, { now = new Date(), timezone, resetHour 
       db.prepare(`UPDATE hub_projects SET status = 'building', build_finishes_on = ? WHERE id = ?`)
         .run(finishesOn, p.id);
       started.push({ ...p, status: 'building', build_finishes_on: finishesOn, costs });
+      free--;
     }
     return started;
   });
@@ -160,6 +188,11 @@ export function finishBuilds(db, { now = new Date(), timezone, resetHour } = {})
     for (const p of done) db.prepare(`UPDATE hub_projects SET status = 'built' WHERE id = ?`).run(p.id);
     return done;
   });
+}
+
+// What's under construction right now, if anything.
+export function currentBuild(db) {
+  return firstWithStatus(db, 'building') ?? null;
 }
 
 // What's missing for the first project in the funding queue (for messages).
@@ -241,6 +274,7 @@ export function dmApprove(db, name, { now = new Date(), channelId = null } = {})
   if (!['available', 'voting'].includes(p.status)) {
     throw new GameError(`**${p.name}** is already ${STATUS_LABEL[p.status].toLowerCase()}.`);
   }
+  if (queueIsFull(db)) throw new GameError(queueFullMessage(db));
   approve(db, p.id, now);
   db.prepare('UPDATE hub_projects SET poll_channel_id = COALESCE(poll_channel_id, ?) WHERE id = ?').run(channelId, p.id);
   return { ...p, wasVoting: p.status === 'voting' };

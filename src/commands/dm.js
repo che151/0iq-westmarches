@@ -123,6 +123,7 @@ async function projectCommand(interaction, ctx) {
   }
   await interaction.reply({ content, allowedMentions: { parse: [] } });
   if (publicText) await announceHere(publicText);
+  if (sub === 'finish' || sub === 'cancel') await fundProjects(ctx); // the builder may be free now
 }
 
 // Close the Discord poll of a project the DM decided on.
