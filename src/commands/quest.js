@@ -7,6 +7,7 @@ import {
 } from '../game/quests.js';
 import { wallClock, offsetAt } from '../game/time.js';
 import { GameError } from '../game/errors.js';
+import { logAction } from '../game/staff.js';
 import { ButtonStyle, button, card, cid, COLORS, line, open, row, text, view } from '../ui/kit.js';
 import { requireDm } from './util.js';
 
@@ -300,6 +301,7 @@ export async function handleWidget(interaction, ctx) {
     }
     case 'deny': {
       const r = deny(db, id, interaction.values[0]);
+      logAction(db, me, 'quest decline', { target: r.signup.discord_id, details: r.quest.title });
       const user = await interaction.client.users.fetch(r.signup.discord_id).catch(() => null);
       const sent = await user?.send(`Your sign-up for the quest **${r.quest.title}** was declined by a DM. ` +
         `If you still want to join, talk to <@${me}> directly.`).then(() => true).catch(() => false);

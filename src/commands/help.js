@@ -31,7 +31,8 @@ const PLAYER = [
 const DM = [
   ['/quest new', 'write a quest step by step and post it; players sign up with a button'],
   ['/quest mine', 'your quests: edit them, see sign-ups, close or reopen them'],
-  ['/dm give · take', 'items or gold, e.g. session loot'],
+  ['/dm player', "a player's card: inventory, PCs and today's action, with buttons to give, take, undo or finish"],
+  ['/dm give · take', 'items or gold, e.g. session loot (leave the item empty for a form or their inventory)'],
   ['/dm reset-action · finish-craft', "undo a player's action, or finish their craft now"],
   ['/dm project approve · cancel · finish', 'skip a vote, stop a project (a build refunds the hub), finish a build now'],
 ];
@@ -40,6 +41,9 @@ const ADMIN = [
   ['/dm panel', 'post the welcome panel with buttons in this channel'],
   ['/dm project form', 'create or edit a project, costs included, in one form'],
   ['/dm project add · edit · cost · remove', 'the same, one field at a time'],
+  ['/dm player (admin buttons)', 'rename a player, ban or unban them, ban or delete one of their PCs'],
+  ['/admin hub', 'add items or gold to the hub fund, or take them out'],
+  ['/admin log', 'everything DMs and admins did, newest first'],
   ['/admin sql', 'run SQL on the database (changes ask for confirmation and make a backup first)'],
 ];
 

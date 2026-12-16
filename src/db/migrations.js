@@ -65,6 +65,23 @@ export const migrations = [
     // the time zone the DM picked the session time in, so the picker shows it back the same way
     sql: 'ALTER TABLE quests ADD COLUMN timezone TEXT;',
   },
+  {
+    version: 6,
+    name: 'bans and the staff log',
+    sql: `
+      ALTER TABLE players ADD COLUMN banned_at TEXT;      -- set: can't use the bot as a player
+      ALTER TABLE players ADD COLUMN ban_reason TEXT;
+      ALTER TABLE characters ADD COLUMN banned_at TEXT;   -- set: can't sign up for quests or count as a PC
+      ALTER TABLE characters ADD COLUMN ban_reason TEXT;
+      CREATE TABLE staff_log (                            -- what DMs and admins did, newest last
+        id        INTEGER PRIMARY KEY,
+        at        TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        actor_id  TEXT NOT NULL,                          -- Discord id of the DM/admin
+        action    TEXT NOT NULL,                          -- e.g. 'give', 'ban player'
+        target_id TEXT,                                   -- Discord id of the player, if any
+        details   TEXT
+      );`,
+  },
 ];
 
 export function migrate(db) {

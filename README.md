@@ -40,6 +40,9 @@ Needs Node.js 22.13 or newer (any later version, including 26, works). The datab
 | `/dm panel` | Admins | Post the welcome panel with buttons in the current channel |
 | `/quest new` | DMs | A step-by-step quest form: title, quest giver, description, type, continent, players (a range like `3-5`), suggested level, reward, and a 📅 date picker (day, hour, minutes and your own time zone; everyone sees the time converted to theirs), all optional except the title. **Post** puts it in the announcements channel |
 | `/quest mine` | DMs | Your quests: edit them, see sign-ups, close or reopen them |
+| `/dm player player` | DMs | A player's card: gold, items, PCs with sheet links and today's action. Buttons: 🎁 Give, ➖ Take (pick from their inventory, then how many or "all"), ↩️ Undo action, ⏩ Finish craft. Admins also get ✏️ Rename, 🚫 Ban player, 📒 Log and a menu to ban or delete a PC |
+| `/admin hub` | Admins | The hub fund with ➕ Add and ➖ Take buttons |
+| `/admin log` | Admins | Every DM/admin action (give, take, undo, bans, projects, SQL changes, declined quest sign-ups), newest first |
 | `/dm give` / `/dm take` | DMs | Give or take items or gold, e.g. session loot. Gold amounts: `3 gp 5 sp`, `250 cp`, or `3` for 3 gp |
 | `/dm project form [project]` | DMs | A pop-up form to create a project, or edit one, with all its fields and costs (`50 gp; 10 Granite; 5 Iron Ingot`) |
 | `/dm project add / edit / cost / remove` | DMs | The same, one field at a time (`cost` with amount `0` removes a cost line) |
@@ -48,6 +51,8 @@ Needs Node.js 22.13 or newer (any later version, including 26, works). The datab
 **Roles.** Admins are members with the `ADMIN_ROLE_NAME` role (default `Admin`), or server admins. They can do everything. DMs are members with the `DM_ROLE_NAME` role (default `DM`), for example players who start running sessions. They get the day-to-day tools: give/take, reset-action, finish-craft, and approve/cancel/finish projects. Only admins can post the panel, change the project list (form, add, edit, cost, remove) and use `/admin sql`.
 
 **Quests.** A posted quest has two buttons. **✋ Sign up / change** lets a player pick one of their PCs (or withdraw). **🛡️ Sign-ups (DMs)** shows DMs who signed up, with character names and sheet links, and lets them decline a player. A declined player gets a DM from the bot telling them to talk to the DM directly, and can't sign up again unless a DM allows them back. Everything a button shows is private to whoever pressed it, and the public post updates its sign-up list on its own. Closing a quest stops new sign-ups.
+
+**Bans.** A banned player can't use any player command or button (they see the reason, if you gave one); DMs can still manage them. A banned PC can't sign up for quests, doesn't count as a PC for voting, and only an admin can delete it. Bans are undone from the same card.
 
 **Running SQL.** The database is one SQLite file, so you can open a copy with DB Browser for SQLite, or run `sqlite3 westmarches.db` on the server. From Discord, admins can use `/admin sql`. Reads show a table right away. Anything that would change data shows the statement with a **Run it** button first, and a backup is saved just before it runs.
 

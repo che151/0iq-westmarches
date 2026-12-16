@@ -1,18 +1,22 @@
 import { ActionRowBuilder, ModalBuilder, SlashCommandBuilder, TextInputBuilder, TextInputStyle } from 'discord.js';
 import { ButtonStyle, button, card, cid, COLORS, line, open, row, text, view } from '../ui/kit.js';
-import { dmGive, dmTake, isCoins, searchItemNames } from '../game/inventory.js';
+import { dmGive, isCoins, searchItemNames } from '../game/inventory.js';
+import { GameError } from '../game/errors.js';
 import { formatCoins } from '../game/money.js';
 import { finishCraftNow, resetAction } from '../game/actions.js';
 import {
   addProject, dmApprove, dmCancel, dmFinish, editProject, findProject, formatCost, getCosts, removeProject,
   saveProjectForm, setCost,
 } from '../game/projects.js';
-import { requireAdmin, requireDm } from './util.js';
+import { isAdmin, requireAdmin, requireDm } from './util.js';
 import { nextReset } from '../game/time.js';
 import { fundProjects, tellWaiting } from '../projectWatch.js';
+import { logAction, showQty, takeFromPlayer } from '../game/staff.js';
+import { form, PLAYER_ACTIONS, playerCard, playerWidget } from './staff-ui.js';
 
 const target = (o) => o.setName('player').setDescription('Which player').setRequired(true);
 const item = (o) => o.setName('item').setDescription('Item name, or "gold"').setRequired(true).setAutocomplete(true);
+const optional = (fn) => (o) => fn(o).setRequired(false);
 const project = (o) => o.setName('project').setDescription('Which project').setRequired(true).setAutocomplete(true);
 const amount = (o) => o.setName('amount')
   .setDescription('How many. For gold: "3 gp 5 sp", "250 cp" or just "3" for 3 gp').setRequired(true);
@@ -20,10 +24,12 @@ const amount = (o) => o.setName('amount')
 export const data = new SlashCommandBuilder()
   .setName('dm')
   .setDescription('DM tools')
-  .addSubcommand((s) => s.setName('give').setDescription('Give a player items or gold (e.g. session loot)')
-    .addUserOption(target).addStringOption(item).addStringOption(amount))
-  .addSubcommand((s) => s.setName('take').setDescription('Take items or gold from a player')
-    .addUserOption(target).addStringOption(item).addStringOption(amount))
+  .addSubcommand((s) => s.setName('player').setDescription("A player's card: inventory, PCs, today's action, and buttons to manage them")
+    .addUserOption(target))
+  .addSubcommand((s) => s.setName('give').setDescription('Give a player items or gold (leave item empty for a form)')
+    .addUserOption(target).addStringOption(optional(item)).addStringOption(optional(amount)))
+  .addSubcommand((s) => s.setName('take').setDescription('Take items or gold from a player (leave item empty to pick from their inventory)')
+    .addUserOption(target).addStringOption(optional(item)).addStringOption(optional(amount)))
   .addSubcommand((s) => s.setName('finish-craft')
     .setDescription("Finish a player's running craft right now (for testing or story reasons)")
     .addUserOption(target))
@@ -64,16 +70,36 @@ const showTotal = (r) => (r.item.name === 'Coins' ? formatCoins(r.total) : `${r.
 export async function execute(interaction, ctx) {
   const { db, config, clock } = ctx;
   requireDm(interaction, config);
-  if (interaction.options.getSubcommandGroup() === 'project') return projectCommand(interaction, ctx);
+  if (interaction.options.getSubcommandGroup() === 'project') {
+    await projectCommand(interaction, ctx);
+    const sub = interaction.options.getSubcommand(); // logged only once it worked
+    if (sub !== 'form') {
+      logAction(db, interaction.user.id, `project ${sub}`, { details: interaction.options.getString('project') ?? interaction.options.getString('name') });
+    }
+    return;
+  }
   const sub = interaction.options.getSubcommand();
   if (sub === 'panel') {
     requireAdmin(interaction, config);
     return postPanel(interaction, clock);
   }
   const user = interaction.options.getUser('player');
+  const admin = isAdmin(interaction, config);
+  if (sub === 'player') return interaction.reply(playerCard(db, user.id, { admin, clock }));
+  if ((sub === 'give' || sub === 'take') && !interaction.options.getString('item')) {
+    // no item: the form to give, or the player's inventory to pick from
+    if (sub === 'give') {
+      return interaction.showModal(form(cid('dm', 'giveform', user.id), 'Give items or gold', [
+        ['item', 'Item ("gold" for money)', { placeholder: 'Iron Ore, gold…' }],
+        ['amount', 'How many', { placeholder: 'A number, or "3 gp 5 sp" for gold', max: 40 }]]));
+    }
+    return interaction.reply(playerCard(db, user.id, { admin, clock,
+      notice: '-# Press ➖ Take to pick from their inventory.' }));
+  }
   if (sub === 'finish-craft') {
     const r = finishCraftNow(db, user.id, { ...clock });
     const d = r.delivered[0];
+    logAction(db, interaction.user.id, 'finish craft', { target: user.id, details: `${d.recipe_name} → +${d.output_qty} ${d.output_name}` });
     // tell the player too: the minute check only announces crafts it delivers itself
     const sent = await user.send(`📦 A DM finished your **${d.recipe_name}**: +${d.output_qty} ${d.output_name}. ` +
       'Check 🎒 Inventory.').then(() => true).catch(() => false); // they may have DMs closed
@@ -82,13 +108,16 @@ export async function execute(interaction, ctx) {
     return;
   }
   if (sub === 'reset-action') {
-    resetAction(db, user.id, { ...clock });
+    const r = resetAction(db, user.id, { ...clock });
+    logAction(db, interaction.user.id, 'undo action', { target: user.id, details: r.action.kind });
     await interaction.reply(`You gave ${user} back today's action.`);
     return;
   }
   const itemName = interaction.options.getString('item');
   const amt = interaction.options.getString('amount');
-  const r = sub === 'give' ? dmGive(db, user.id, itemName, amt) : dmTake(db, user.id, itemName, amt);
+  if (!amt) throw new GameError('Say how many too, or leave the item empty to use the form.');
+  const r = sub === 'give' ? dmGive(db, user.id, itemName, amt) : takeFromPlayer(db, user.id, itemName, amt);
+  logAction(db, interaction.user.id, sub, { target: user.id, details: showQty(r.item, r.qty) });
   const verb = sub === 'give' ? `gave **${show(r)}** to` : `took **${show(r)}** from`;
   await interaction.reply(`You ${verb} ${user}. They now have ${showTotal(r)}.`);
 }
@@ -203,15 +232,18 @@ function projectForm(p, db) {
     );
 }
 
-export async function handleWidget(interaction, { db, config }) {
-  requireAdmin(interaction, config);
+export async function handleWidget(interaction, ctx) {
+  const { db, config } = ctx;
   const [, action, id] = interaction.customId.split(':');
+  if (PLAYER_ACTIONS.has(action)) return playerWidget(interaction, ctx);
+  requireAdmin(interaction, config);
   if (action !== 'projectform') return;
   const f = (k) => interaction.fields.getTextInputValue(k);
   const r = saveProjectForm(db, id === 'new' ? null : Number(id), {
     name: f('name'), buildingLevel: f('building'), days: f('days'), description: f('description'), costs: f('costs'),
   });
   const p = r.project;
+  logAction(db, interaction.user.id, id === 'new' ? 'project create' : 'project edit', { details: p.name });
   await interaction.reply(view(card(COLORS.green,
     text(`## ${id === 'new' ? '✅ Created' : '✏️ Saved'} ${p.name}
 ` +
