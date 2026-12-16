@@ -47,7 +47,7 @@ Needs Node.js 22.13 or newer (any later version, including 26, works). The datab
 
 **Running SQL.** The database is one SQLite file, so you can open a copy with DB Browser for SQLite, or run `sqlite3 westmarches.db` on the server. From Discord, admins can use `/admin sql`. Reads show a table right away. Anything that would change data shows the statement with a **Run it** button first, and a backup is saved just before it runs.
 
-**The panel:** run `/dm panel` in a channel made for the bot. It posts a welcome card with buttons (👋 Join, 👤 PCs, 🎲 Actions, 🎒 Inventory, 📜 Recipes, 🏦 Hub, 🏛️ Projects, ❓ Help; contributing is under 🏦 Hub) and pins it if it has the Pin Messages permission. Players can do everything from there without learning a single command. Each button opens a private screen for whoever pressed it. The panel keeps working forever, even after the bot restarts.
+**The panel:** run `/dm panel` in a channel made for the bot. It posts a welcome card with buttons (🎲 Actions, 👤 PCs, 🎒 Inventory, 📜 Recipes, 🏦 Hub, 🏛️ Projects, ❓ Help; contributing is under 🏦 Hub) and pins it if it has the Pin Messages permission. Players can do everything from there without learning a single command. Each button opens a private screen for whoever pressed it. The panel keeps working forever, even after the bot restarts.
 
 Most answers are cards with buttons: page arrows, a 🔍 search form, type and status filters, and shortcuts between screens (e.g. 🎒 Inventory under a gathering result, 🏛️ Projects under the hub fund). `/craft` and the 🔨 button in `/recipes` ask for confirmation before using your action. `/status` has Forage / Mine buttons when your action is free.
 

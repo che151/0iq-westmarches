@@ -154,12 +154,11 @@ export function panelView(clock) {
     card(COLORS.gold,
       text('# ⚔️ West Marches\nYour downtime between adventures. Press a button: only you will see the answer.'),
       line(),
-      text('**New here?** Press 👋 **Join**, then add your character under 👤 **PCs**.\n\n' +
+      text('**New here?** Press any button to join, then add your character under 👤 **PCs**.\n\n' +
         '**Every day** you get one action: 🌿 forage or ⛏️ mine for materials, or 🔨 craft something. ' +
         `Find them under 🎲 **Actions**. Your action resets every day at ${reset} (your time).\n\n` +
         '**The hub** is everyone\'s: 🤝 contribute materials and gold, then 🏛️ propose and vote on what to build next.\n')),
-    row(open('register'), open('character'), button(cid('status', 'open'), '🎲 Actions', ButtonStyle.Primary)),
-    row(open('inventory'), open('recipes')),
+    row(button(cid('status', 'open'), '🎲 Actions', ButtonStyle.Primary), open('character'), open('inventory'), open('recipes')),
     row(open('hub'), open('projects'), open('help')),
   );
 }
