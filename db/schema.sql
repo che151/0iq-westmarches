@@ -1,6 +1,7 @@
 -- Westmarches bot: simple database v1
 -- Design doc: https://claude.ai/artifact/F8VYx6QEAoey2uZXpABuxr
 -- Built by scripts/build-db.js from the files in db/data/
+-- Later changes (new tables or columns) live in src/db/migrations.js and are applied on startup.
 -- Rule: actions, inventory and gold belong to the PLAYER, never to a character.
 -- Gold is the item 'Coins', counted in copper pieces (100 cp = 1 gp).
 

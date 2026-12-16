@@ -1,6 +1,7 @@
 // Uses Node's built-in SQLite (node:sqlite), so there is nothing to compile on install.
 import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
+import { migrate } from './migrations.js';
 
 export function openDb(path, { mustExist = true } = {}) {
   if (mustExist && path !== ':memory:' && !fs.existsSync(path)) {
@@ -9,6 +10,7 @@ export function openDb(path, { mustExist = true } = {}) {
   const db = new DatabaseSync(path);
   db.exec('PRAGMA foreign_keys = ON');
   db.exec('PRAGMA journal_mode = WAL');
+  migrate(db); // bring older databases up to date
   return db;
 }
 

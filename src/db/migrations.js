@@ -1,0 +1,33 @@
+// Changes to the database after the first version. Each runs once, in order, on startup
+// (and on a fresh build), tracked by SQLite's user_version. Never edit an old entry: add a new one.
+export const migrations = [
+  {
+    version: 1,
+    name: 'contributions log',
+    sql: `
+      CREATE TABLE IF NOT EXISTS contributions (
+        id        INTEGER PRIMARY KEY,
+        player_id INTEGER NOT NULL REFERENCES players(id),
+        item_id   INTEGER NOT NULL REFERENCES items(id),   -- Coins for gold
+        qty       INTEGER NOT NULL CHECK (qty > 0),
+        at        TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS contributions_player ON contributions(player_id);`,
+  },
+];
+
+export function migrate(db) {
+  const current = db.prepare('PRAGMA user_version').get().user_version;
+  for (const m of migrations) {
+    if (m.version <= current) continue;
+    db.exec('BEGIN');
+    try {
+      db.exec(m.sql);
+      db.exec(`PRAGMA user_version = ${m.version}`);
+      db.exec('COMMIT');
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw new Error(`Database update ${m.version} (${m.name}) failed: ${err.message}`);
+    }
+  }
+}
