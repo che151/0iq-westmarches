@@ -7,7 +7,7 @@ import {
   addProject, dmApprove, dmCancel, dmFinish, editProject, findProject, formatCost, getCosts, removeProject,
   saveProjectForm, setCost,
 } from '../game/projects.js';
-import { requireDm } from './util.js';
+import { requireAdmin, requireDm } from './util.js';
 import { nextReset } from '../game/time.js';
 import { fundProjects, tellWaiting } from '../projectWatch.js';
 
@@ -66,7 +66,10 @@ export async function execute(interaction, ctx) {
   requireDm(interaction, config);
   if (interaction.options.getSubcommandGroup() === 'project') return projectCommand(interaction, ctx);
   const sub = interaction.options.getSubcommand();
-  if (sub === 'panel') return postPanel(interaction, clock);
+  if (sub === 'panel') {
+    requireAdmin(interaction, config);
+    return postPanel(interaction, clock);
+  }
   const user = interaction.options.getUser('player');
   if (sub === 'finish-craft') {
     const r = finishCraftNow(db, user.id, { ...clock });
@@ -86,8 +89,12 @@ export async function execute(interaction, ctx) {
   await interaction.reply(`You ${verb} ${user}. They now have ${showTotal(r)}.`);
 }
 
+// Changing the list of projects is for admins; deciding on a project is for any DM.
+const ADMIN_PROJECT = new Set(['form', 'add', 'edit', 'cost', 'remove']);
+
 async function projectCommand(interaction, ctx) {
   const { db, announce } = ctx;
+  if (ADMIN_PROJECT.has(interaction.options.getSubcommand())) requireAdmin(interaction, ctx.config);
   const announceHere = (text) => announce(interaction.channelId, { content: text }).catch(() => {});
   const sub = interaction.options.getSubcommand();
   const o = interaction.options;
@@ -193,7 +200,7 @@ function projectForm(p, db) {
 }
 
 export async function handleWidget(interaction, { db, config }) {
-  requireDm(interaction, config);
+  requireAdmin(interaction, config);
   const [, action, id] = interaction.customId.split(':');
   if (action !== 'projectform') return;
   const f = (k) => interaction.fields.getTextInputValue(k);

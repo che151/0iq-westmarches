@@ -1,5 +1,5 @@
 import { SlashCommandBuilder } from 'discord.js';
-import { isDm } from './util.js';
+import { isAdmin, isDm } from './util.js';
 
 export const data = new SlashCommandBuilder()
   .setName('help')
@@ -29,12 +29,16 @@ const PLAYER = [
 ];
 
 const DM = [
-  ['/dm panel', 'post the welcome panel with buttons in this channel'],
   ['/dm give · take', 'items or gold, e.g. session loot'],
   ['/dm reset-action · finish-craft', "undo a player's action, or finish their craft now"],
+  ['/dm project approve · cancel · finish', 'skip a vote, stop a project (a build refunds the hub), finish a build now'],
+];
+
+const ADMIN = [
+  ['/dm panel', 'post the welcome panel with buttons in this channel'],
   ['/dm project form', 'create or edit a project, costs included, in one form'],
   ['/dm project add · edit · cost · remove', 'the same, one field at a time'],
-  ['/dm project approve · cancel · finish', 'skip a vote, stop a project (a build refunds the hub), finish a build now'],
+  ['/admin sql', 'run SQL on the database (changes ask for confirmation and make a backup first)'],
 ];
 
 function helpText(interaction, config) {
@@ -45,6 +49,7 @@ function helpText(interaction, config) {
     lines.push('', `**${title.replace('{reset}', reset)}**`, ...cmds.map(([c, d]) => `\`${c}\` ${d}`));
   }
   if (isDm(interaction, config)) lines.push('', '**DM tools**', ...DM.map(([c, d]) => `\`${c}\` ${d}`));
+  if (isAdmin(interaction, config)) lines.push('', '**Admin tools**', ...ADMIN.map(([c, d]) => `\`${c}\` ${d}`));
   return lines.join('\n');
 }
 

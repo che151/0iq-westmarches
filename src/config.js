@@ -9,6 +9,7 @@ export const config = {
   timezone: env.TIMEZONE || 'Europe/Madrid',
   resetHour: Number(env.DAY_RESET_HOUR || 7), // the daily action resets at this hour (0-23)
   dmRoleName: env.DM_ROLE_NAME || 'DM',
+  adminRoleName: env.ADMIN_ROLE_NAME || 'Admin', // admins can do everything DMs can, and more
   backupDir: env.BACKUP_DIR || './backups',
   backupKeep: Number(env.BACKUP_KEEP || 14), // days of daily backups to keep
   // Polls and announcements go here. Empty = the chat where the command was used (for testing).

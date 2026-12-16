@@ -27,8 +27,9 @@ export function dailyBackup(db, dir, { date, keep = 14 }) {
 // A one-off copy (npm run backup), never deleted automatically.
 export function manualBackup(db, dir, now = new Date()) {
   fs.mkdirSync(dir, { recursive: true });
-  const stamp = now.toISOString().slice(0, 16).replace(/[:T]/g, '-');
-  const file = path.join(dir, `manual-${stamp}.db`);
+  const stamp = now.toISOString().slice(0, 19).replace(/[:T]/g, '-');
+  let file = path.join(dir, `manual-${stamp}.db`);
+  for (let n = 2; fs.existsSync(file); n++) file = path.join(dir, `manual-${stamp}-${n}.db`);
   copyTo(db, file);
   return file;
 }
