@@ -59,6 +59,12 @@ export const migrations = [
         PRIMARY KEY (quest_id, player_id)
       );`,
   },
+  {
+    version: 5,
+    name: 'quest time zone',
+    // the time zone the DM picked the session time in, so the picker shows it back the same way
+    sql: 'ALTER TABLE quests ADD COLUMN timezone TEXT;',
+  },
 ];
 
 export function migrate(db) {

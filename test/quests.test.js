@@ -4,7 +4,7 @@ import { freshDb } from './helpers.js';
 import { addCharacter, registerPlayer } from '../src/game/players.js';
 import {
   allow, createDraft, deleteDraft, deny, formatRange, markPosted, parseRange, parseSessionTime, setOpen, signUp,
-  signups, updateQuest, updateQuestDetails, withdraw,
+  clearSession, setSessionPart, signups, updateQuest, updateQuestDetails, withdraw,
 } from '../src/game/quests.js';
 
 function setup(t) {
@@ -33,6 +33,27 @@ test('ranges and session times', () => {
   assert.equal(parseSessionTime('1/2 10:30', 'Europe/Madrid', new Date('2026-12-16T12:00:00Z')), '2027-02-01T09:30:00.000Z');
   assert.throws(() => parseSessionTime('next friday', 'Europe/Madrid'), /like `20\/12 19:00`/);
   assert.throws(() => parseSessionTime('32/12 19:00', 'Europe/Madrid'), /isn't a real date/);
+});
+
+test('date picker: pick in your own time zone, stored as the real moment', (t) => {
+  const { db } = setup(t);
+  const q = createDraft(db, '9');
+  const now = new Date('2026-12-16T12:00:00Z');
+  // a DM in Argentina (UTC-3) picks 20 Dec at 19:00 their time
+  setSessionPart(db, q.id, 'timezone', 'America/Argentina/Buenos_Aires', 'Europe/Madrid', now);
+  let r = setSessionPart(db, q.id, 'date', '2026-12-20', 'Europe/Madrid', now);
+  assert.equal(r.session_at, '2026-12-20T22:00:00.000Z'); // starts at 19:00
+  r = setSessionPart(db, q.id, 'hour', '21', 'Europe/Madrid', now);
+  r = setSessionPart(db, q.id, 'minute', '30', 'Europe/Madrid', now);
+  assert.equal(r.session_at, '2026-12-21T00:30:00.000Z');
+  // switching the zone keeps the wall-clock time: 21:30 in Madrid
+  r = setSessionPart(db, q.id, 'timezone', 'Europe/Madrid', 'Europe/Madrid', now);
+  assert.equal(r.session_at, '2026-12-20T20:30:00.000Z');
+  assert.throws(() => setSessionPart(db, q.id, 'timezone', 'Mars/Olympus', 'Europe/Madrid'), /Unknown time zone/);
+  assert.equal(clearSession(db, q.id).session_at, null);
+  // the next quest starts in the zone this DM used last
+  assert.equal(createDraft(db, '9').timezone, 'Europe/Madrid');
+  assert.equal(createDraft(db, '8').timezone, null);
 });
 
 test('a DM writes a draft and posts it', (t) => {

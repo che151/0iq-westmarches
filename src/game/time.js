@@ -44,7 +44,7 @@ export function formatWait(ms) {
 }
 
 // How far `timezone` is ahead of UTC at a given moment, in ms.
-function offsetAt(ms, timezone) {
+export function offsetAt(ms, timezone) {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
     timeZone: timezone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit',
     hour: '2-digit', minute: '2-digit', second: '2-digit',
@@ -58,4 +58,12 @@ export function localTimeToDate({ year, month, day, hour = 0, minute = 0 }, time
   let ms = naive - offsetAt(naive, timezone);
   ms = naive - offsetAt(ms, timezone); // second pass gets DST edges right
   return new Date(ms);
+}
+
+// The real moment `iso` as a wall clock in `timezone`: { year, month, day, hour, minute }
+export function wallClock(iso, timezone) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
+    timeZone: timezone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric',
+  }).formatToParts(new Date(iso)).map((x) => [x.type, Number(x.value)]));
+  return { year: p.year, month: p.month, day: p.day, hour: p.hour, minute: p.minute };
 }

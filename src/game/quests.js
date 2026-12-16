@@ -2,7 +2,7 @@
 // and DMs can see who signed up and deny someone.
 import { GameError } from './errors.js';
 import { listCharacters, requirePlayer } from './players.js';
-import { localTimeToDate } from './time.js';
+import { wallClock, localTimeToDate } from './time.js';
 import { transaction } from '../db/index.js';
 
 export const QUEST_TYPES = ['Combat', 'Exploration', 'Investigation', 'Social', 'Dungeon', 'Hunt', 'Escort', 'Heist', 'Other'];
@@ -15,7 +15,11 @@ export function getQuest(db, id) {
 }
 
 export function createDraft(db, dmDiscordId) {
-  const id = db.prepare('INSERT INTO quests (dm_discord_id) VALUES (?)').run(dmDiscordId).lastInsertRowid;
+  // start in the time zone this DM used last time
+  const last = db.prepare(`SELECT timezone FROM quests WHERE dm_discord_id = ? AND timezone IS NOT NULL
+    ORDER BY id DESC LIMIT 1`).get(dmDiscordId);
+  const id = db.prepare('INSERT INTO quests (dm_discord_id, timezone) VALUES (?, ?)')
+    .run(dmDiscordId, last?.timezone ?? null).lastInsertRowid;
   return getQuest(db, id);
 }
 
@@ -63,7 +67,7 @@ export function parseSessionTime(text, timezone, now = new Date()) {
 }
 
 const EDITABLE = ['title', 'giver', 'description', 'type', 'continent', 'min_players', 'max_players',
-  'min_level', 'max_level', 'session_at', 'reward'];
+  'min_level', 'max_level', 'session_at', 'timezone', 'reward'];
 
 export function updateQuest(db, id, fields) {
   const q = getQuest(db, id);
@@ -83,8 +87,58 @@ export function updateQuestDetails(db, id, { players, level, when, reward }, tim
   if (minL != null && (minL < 1 || (maxL ?? minL) > 20)) throw new GameError('Levels go from 1 to 20.');
   return updateQuest(db, id, {
     min_players: minP, max_players: maxP, min_level: minL, max_level: maxL,
-    session_at: parseSessionTime(when, timezone), reward,
+    ...(when !== undefined && { session_at: parseSessionTime(when, timezone) }), reward,
   });
+}
+
+// Time zones for the date picker (a Discord dropdown holds at most 25)
+export const TIME_ZONES = [
+  ['Europe/Madrid', 'Spain, France, Germany, Italy'],
+  ['Atlantic/Canary', 'Canary Islands'],
+  ['Europe/London', 'UK, Ireland, Portugal'],
+  ['Europe/Athens', 'Greece, Finland, Ukraine'],
+  ['Europe/Moscow', 'Moscow, Istanbul'],
+  ['Asia/Dubai', 'Dubai'],
+  ['Asia/Kolkata', 'India'],
+  ['Asia/Shanghai', 'China, Singapore, Philippines'],
+  ['Asia/Tokyo', 'Japan, Korea'],
+  ['Australia/Sydney', 'Sydney, Melbourne'],
+  ['Pacific/Auckland', 'New Zealand'],
+  ['America/Sao_Paulo', 'Brazil (São Paulo)'],
+  ['America/Argentina/Buenos_Aires', 'Argentina, Uruguay'],
+  ['America/Santiago', 'Chile'],
+  ['America/Caracas', 'Venezuela, Bolivia'],
+  ['America/Bogota', 'Colombia, Peru, Ecuador'],
+  ['America/Mexico_City', 'Mexico, Central America'],
+  ['America/New_York', 'US & Canada Eastern'],
+  ['America/Chicago', 'US & Canada Central'],
+  ['America/Denver', 'US & Canada Mountain'],
+  ['America/Phoenix', 'Arizona'],
+  ['America/Los_Angeles', 'US & Canada Pacific'],
+  ['Pacific/Honolulu', 'Hawaii'],
+  ['UTC', 'UTC'],
+];
+
+// The date picker: change one part of the session time (date "YYYY-MM-DD", hour, minute) or the time zone.
+// The wall-clock time stays as the DM picked it; it's turned into a real moment in their time zone.
+export function setSessionPart(db, id, part, value, defaultTz, now = new Date()) {
+  const q = getQuest(db, id);
+  const oldTz = q.timezone ?? defaultTz;
+  const tz = part === 'timezone' ? value : oldTz;
+  if (part === 'timezone' && !TIME_ZONES.some(([z]) => z === value)) throw new GameError('Unknown time zone.');
+  if (part === 'timezone' && !q.session_at) return updateQuest(db, id, { timezone: tz });
+  const t = q.session_at ? wallClock(q.session_at, oldTz) : { ...wallClock(now.toISOString(), tz), hour: 19, minute: 0 };
+  if (part === 'date') {
+    const [y, m, d] = String(value).split('-').map(Number);
+    Object.assign(t, { year: y, month: m, day: d });
+  } else if (part === 'hour') t.hour = Number(value);
+  else if (part === 'minute') t.minute = Number(value);
+  return updateQuest(db, id, { timezone: tz, session_at: localTimeToDate(t, tz).toISOString() });
+}
+
+export function clearSession(db, id) {
+  db.prepare('UPDATE quests SET session_at = NULL WHERE id = ?').run(getQuest(db, id).id);
+  return getQuest(db, id);
 }
 
 export function markPosted(db, id, { channelId, messageId }) {

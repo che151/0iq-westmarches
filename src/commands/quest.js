@@ -2,9 +2,10 @@ import {
   ActionRowBuilder, ModalBuilder, SlashCommandBuilder, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle,
 } from 'discord.js';
 import {
-  allow, CONTINENTS, createDraft, deleteDraft, deny, formatRange, getQuest, markPosted, QUEST_TYPES, questsOf,
-  setOpen, signUp, signupState, signups, updateQuest, updateQuestDetails, withdraw,
+  allow, clearSession, CONTINENTS, createDraft, deleteDraft, deny, formatRange, getQuest, markPosted, QUEST_TYPES, questsOf,
+  setOpen, setSessionPart, signUp, signupState, signups, TIME_ZONES, updateQuest, updateQuestDetails, withdraw,
 } from '../game/quests.js';
+import { wallClock, offsetAt } from '../game/time.js';
 import { GameError } from '../game/errors.js';
 import { ButtonStyle, button, card, cid, COLORS, line, open, row, text, view } from '../ui/kit.js';
 import { requireDm } from './util.js';
@@ -80,7 +81,8 @@ function wizardView(db, q, notice = null) {
     row(select('continent', 'Where…', CONTINENTS, q.continent)),
     row(
       button(cid('quest', 'basics', q.id), '✏️ Title, giver, description', ButtonStyle.Primary),
-      button(cid('quest', 'details', q.id), '📋 Players, level, date, reward', ButtonStyle.Primary),
+      button(cid('quest', 'when', q.id), '📅 Date & time', ButtonStyle.Primary),
+      button(cid('quest', 'details', q.id), '📋 Players, level, reward', ButtonStyle.Primary),
     ),
     row(draft
       ? [button(cid('quest', 'post', q.id), '📣 Post it', ButtonStyle.Success, !q.title),
@@ -108,19 +110,63 @@ function basicsForm(q) {
   ]);
 }
 
-function detailsForm(q, clock) {
-  let when = '';
-  if (q.session_at) {
-    const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: clock.timezone, day: '2-digit', month: '2-digit',
-      year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(q.session_at)).map((x) => [x.type, x.value]));
-    when = `${p.day}/${p.month}/${p.year} ${p.hour}:${p.minute}`;
-  }
-  return form(cid('quest', 'detailsform', q.id), 'Players, level, date, reward', [
+function detailsForm(q) {
+  return form(cid('quest', 'detailsform', q.id), 'Players, level, reward', [
     ['players', 'Number of players', TextInputStyle.Short, formatRange(q.min_players, q.max_players), '3-5', 10],
     ['level', 'Suggested party level', TextInputStyle.Short, formatRange(q.min_level, q.max_level), '3-4', 10],
-    ['when', `Session date and time (${clock.timezone.split('/').pop()} time)`, TextInputStyle.Short, when, '20/12 19:00', 25],
     ['reward', 'Reward', TextInputStyle.Short, q.reward, '200 gp each and a favour', 200],
   ]);
+}
+
+// ---- The date picker: dropdowns for the day, hour, minutes and the DM's time zone ----------
+
+const pad = (n) => String(n).padStart(2, '0');
+const utcOffset = (tz) => {
+  const min = Math.round(offsetAt(Date.now(), tz) / 60000);
+  const sign = min < 0 ? '−' : '+';
+  const a = Math.abs(min);
+  return `UTC${sign}${Math.floor(a / 60)}${a % 60 ? `:${pad(a % 60)}` : ''}`;
+};
+
+function whenView(db, q, clock, notice = null) {
+  const tz = q.timezone ?? clock.timezone;
+  const cur = q.session_at ? wallClock(q.session_at, tz) : null;
+  const today = wallClock(new Date().toISOString(), tz);
+  const select = (action, placeholder, options) => new StringSelectMenuBuilder()
+    .setCustomId(cid('quest', action, q.id)).setPlaceholder(placeholder).addOptions(options);
+
+  // the next 25 days, plus the chosen day if it's outside them
+  const dayLabel = (y, m, d) => new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
+    .format(new Date(Date.UTC(y, m - 1, d)));
+  const days = Array.from({ length: 25 }, (_, i) => {
+    const d = new Date(Date.UTC(today.year, today.month - 1, today.day + i));
+    const [y, m, dd] = [d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate()];
+    return { value: `${y}-${pad(m)}-${pad(dd)}`, label: (i === 0 ? 'Today · ' : i === 1 ? 'Tomorrow · ' : '') + dayLabel(y, m, dd) };
+  });
+  const curDay = cur && `${cur.year}-${pad(cur.month)}-${pad(cur.day)}`;
+  if (curDay && !days.some((d) => d.value === curDay)) days.splice(24, 1, { value: curDay, label: dayLabel(cur.year, cur.month, cur.day) });
+  const hours = Array.from({ length: 24 }, (_, h) => ({ value: String(h),
+    label: `${pad(h)}:00  (${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'})` }));
+  const minutes = [0, 15, 30, 45];
+  if (cur && !minutes.includes(cur.minute)) minutes.push(cur.minute);
+  const zoneLabel = TIME_ZONES.find(([z]) => z === tz)?.[1] ?? tz;
+
+  return view(
+    card(COLORS.blue, text('## 📅 When is the session?\n' +
+      'Pick the day and time in **your own** time zone. Everyone else sees it converted to theirs.' +
+      (notice ? `\n${notice}` : '') + '\n\n' +
+      (cur ? `**Set to:** ${ts(q.session_at, 'F')} (${ts(q.session_at, 'R')})\n-# You picked ${pad(cur.day)}/${pad(cur.month)}/${cur.year} ` +
+        `${pad(cur.hour)}:${pad(cur.minute)} in ${zoneLabel} (${utcOffset(tz)}). The line above is already in your Discord time.`
+        : '**Not set yet.** Pick a day: the time starts at 19:00 and you can change it.'))),
+    row(select('tz', 'Your time zone…', TIME_ZONES.map(([z, label]) => ({ value: z, label: `${label} (${utcOffset(z)})`, default: z === tz })))),
+    row(select('day', 'Day…', days.map((d) => ({ ...d, default: d.value === curDay })))),
+    row(select('hour', 'Hour…', hours.map((h) => ({ ...h, default: cur?.hour === Number(h.value) })))),
+    row(select('minute', 'Minutes…', minutes.map((m) => ({ value: String(m), label: `:${pad(m)}`, default: cur?.minute === m })))),
+    row(
+      button(cid('quest', 'edit', q.id), '✅ Done', ButtonStyle.Success),
+      button(cid('quest', 'whenclear', q.id), '🗑️ No date', ButtonStyle.Secondary, !q.session_at),
+    ),
+  );
 }
 
 function mineView(db, discordId) {
@@ -191,6 +237,7 @@ export async function execute(interaction, { db, config }) {
 }
 
 const DM_ACTIONS = new Set(['new', 'edit', 'type', 'continent', 'basics', 'basicsform', 'details', 'detailsform',
+  'when', 'tz', 'day', 'hour', 'minute', 'whenclear',
   'post', 'discard', 'dm', 'deny', 'allow', 'close', 'reopen']);
 
 export async function handleWidget(interaction, ctx) {
@@ -198,7 +245,7 @@ export async function handleWidget(interaction, ctx) {
   const [, action, idText] = interaction.customId.split(':');
   const me = interaction.user.id;
   if (DM_ACTIONS.has(action)) requireDm(interaction, config);
-  const id = action === 'edit' && interaction.isStringSelectMenu() ? Number(interaction.values[0]) : Number(idText);
+  const id = action === 'edit' && interaction.isStringSelectMenu?.() ? Number(interaction.values[0]) : Number(idText);
   const fields = (k) => interaction.fields.getTextInputValue(k);
   const fromPublicPost = !interaction.message?.flags?.has?.(64); // pressed on the public quest post
 
@@ -214,14 +261,20 @@ export async function handleWidget(interaction, ctx) {
       await interaction.update(wizardView(db, getQuest(db, id)));
       return refreshPost(interaction, db, id);
     case 'basics': return interaction.showModal(basicsForm(getQuest(db, id)));
-    case 'details': return interaction.showModal(detailsForm(getQuest(db, id), clock));
+    case 'details': return interaction.showModal(detailsForm(getQuest(db, id)));
+    case 'when': return interaction.update(whenView(db, getQuest(db, id), clock));
+    case 'tz': case 'day': case 'hour': case 'minute': case 'whenclear': {
+      if (action === 'whenclear') clearSession(db, id);
+      else setSessionPart(db, id, { tz: 'timezone', day: 'date' }[action] ?? action, interaction.values[0], clock.timezone);
+      await interaction.update(whenView(db, getQuest(db, id), clock));
+      return refreshPost(interaction, db, id);
+    }
     case 'basicsform':
       updateQuest(db, id, { title: fields('title'), giver: fields('giver'), description: fields('description') });
       await interaction.update(wizardView(db, getQuest(db, id)));
       return refreshPost(interaction, db, id);
     case 'detailsform':
-      updateQuestDetails(db, id, { players: fields('players'), level: fields('level'), when: fields('when'),
-        reward: fields('reward') }, clock.timezone);
+      updateQuestDetails(db, id, { players: fields('players'), level: fields('level'), reward: fields('reward') });
       await interaction.update(wizardView(db, getQuest(db, id)));
       return refreshPost(interaction, db, id);
     case 'post': {
