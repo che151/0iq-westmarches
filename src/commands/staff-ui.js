@@ -16,6 +16,7 @@ import {
 import { GameError } from '../game/errors.js';
 import { isAdmin, requireAdmin, requireDm } from './util.js';
 import { fundProjects } from '../projectWatch.js';
+import { giveView } from './give-ui.js';
 
 const ts = (sqlTime, style) => `<t:${Math.floor(Date.parse(`${sqlTime.replace(' ', 'T')}Z`) / 1000)}:${style}>`;
 const OTHER = 'other';
@@ -212,7 +213,7 @@ export async function playerWidget(interaction, { db, config, clock }) {
 
   switch (action) {
     case 'card': return back();
-    case 'give': return interaction.showModal(giveForm(cid('dm', 'giveform', target), 'Give items or gold'));
+    case 'give': return interaction.update(giveView(db, me, target));
     case 'giveform': {
       const r = dmGive(db, target, f('item'), f('amount'));
       log('give', showQty(r.item, r.qty));
@@ -311,7 +312,7 @@ export async function adminWidget(interaction, ctx) {
   const f = (k) => interaction.fields.getTextInputValue(k);
   switch (action) {
     case 'hub': return interaction.update(hubAdminView(db));
-    case 'hubgive': return interaction.showModal(giveForm(cid('admin', 'hubgiveform'), 'Add to the hub fund'));
+    case 'hubgive': return interaction.update(giveView(db, me, 'hub'));
     case 'hubgiveform': {
       const r = hubGive(db, f('item'), f('amount'));
       logAction(db, me, 'hub add', { details: showQty(r.item, r.qty) });
