@@ -12,7 +12,9 @@ export function makeAnnouncer(client, config) {
       return await channel.send({ allowedMentions: { parse: [] }, ...payload });
     } catch (err) {
       console.error(`Couldn't post in channel ${channelId}:`, err.message);
-      throw new GameError(`I couldn't post in <#${channelId}>. Check that I can see it and send messages there.`);
+      const why = { 50001: "I can't see that channel", 50013: "I'm missing a permission there" }[err.code] ?? err.message;
+      throw new GameError(`I couldn't post in <#${channelId}> (${why}). In that channel's settings, give the bot ` +
+        'View Channel, Send Messages, Send Polls and Read Message History.');
     }
   };
 }
