@@ -74,7 +74,11 @@ export async function execute(interaction, ctx) {
   if (sub === 'finish-craft') {
     const r = finishCraftNow(db, user.id, { ...clock });
     const d = r.delivered[0];
-    await interaction.reply(`You finished ${user}'s **${d.recipe_name}**: +${d.output_qty} ${d.output_name}.`);
+    // tell the player too: the minute check only announces crafts it delivers itself
+    const sent = await user.send(`📦 A DM finished your **${d.recipe_name}**: +${d.output_qty} ${d.output_name}. ` +
+      'Check 🎒 Inventory.').then(() => true).catch(() => false); // they may have DMs closed
+    await interaction.reply(`You finished ${user}'s **${d.recipe_name}**: +${d.output_qty} ${d.output_name}.` +
+      (sent ? ' They got a DM about it.' : " I couldn't DM them (their DMs may be closed), so tell them yourself."));
     return;
   }
   if (sub === 'reset-action') {

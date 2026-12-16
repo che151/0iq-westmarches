@@ -135,16 +135,18 @@ function whenView(db, q, clock, notice = null) {
   const select = (action, placeholder, options) => new StringSelectMenuBuilder()
     .setCustomId(cid('quest', action, q.id)).setPlaceholder(placeholder).addOptions(options);
 
-  // the next 25 days, plus the chosen day if it's outside them
+  // the next 30 days, in two dropdowns (Discord allows 25 options each), plus the chosen day if it's outside them
   const dayLabel = (y, m, d) => new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
     .format(new Date(Date.UTC(y, m - 1, d)));
-  const days = Array.from({ length: 25 }, (_, i) => {
+  const days = Array.from({ length: 30 }, (_, i) => {
     const d = new Date(Date.UTC(today.year, today.month - 1, today.day + i));
     const [y, m, dd] = [d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate()];
     return { value: `${y}-${pad(m)}-${pad(dd)}`, label: (i === 0 ? 'Today · ' : i === 1 ? 'Tomorrow · ' : '') + dayLabel(y, m, dd) };
   });
   const curDay = cur && `${cur.year}-${pad(cur.month)}-${pad(cur.day)}`;
-  if (curDay && !days.some((d) => d.value === curDay)) days.splice(24, 1, { value: curDay, label: dayLabel(cur.year, cur.month, cur.day) });
+  const soon = days.slice(0, 15);
+  const later = days.slice(15);
+  if (curDay && !days.some((d) => d.value === curDay)) later.push({ value: curDay, label: dayLabel(cur.year, cur.month, cur.day) });
   const hours = Array.from({ length: 24 }, (_, h) => ({ value: String(h),
     label: `${pad(h)}:00  (${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'})` }));
   const minutes = [0, 15, 30, 45];
@@ -159,7 +161,9 @@ function whenView(db, q, clock, notice = null) {
         `${pad(cur.hour)}:${pad(cur.minute)} in ${zoneLabel} (${utcOffset(tz)}). The line above is already in your Discord time.`
         : '**Not set yet.** Pick a day: the time starts at 19:00 and you can change it.'))),
     row(select('tz', 'Your time zone…', TIME_ZONES.map(([z, label]) => ({ value: z, label: `${label} (${utcOffset(z)})`, default: z === tz })))),
-    row(select('day', 'Day…', days.map((d) => ({ ...d, default: d.value === curDay })))),
+    row(select('day', `Day: the next 2 weeks (to ${soon.at(-1).label.replace(/^\w+ · /, '')})…`,
+      soon.map((d) => ({ ...d, default: d.value === curDay })))),
+    row(select('day2', 'Day: further ahead…', later.map((d) => ({ ...d, default: d.value === curDay })))),
     row(select('hour', 'Hour…', hours.map((h) => ({ ...h, default: cur?.hour === Number(h.value) })))),
     row(select('minute', 'Minutes…', minutes.map((m) => ({ value: String(m), label: `:${pad(m)}`, default: cur?.minute === m })))),
     row(
@@ -237,7 +241,7 @@ export async function execute(interaction, { db, config }) {
 }
 
 const DM_ACTIONS = new Set(['new', 'edit', 'type', 'continent', 'basics', 'basicsform', 'details', 'detailsform',
-  'when', 'tz', 'day', 'hour', 'minute', 'whenclear',
+  'when', 'tz', 'day', 'day2', 'hour', 'minute', 'whenclear',
   'post', 'discard', 'dm', 'deny', 'allow', 'close', 'reopen']);
 
 export async function handleWidget(interaction, ctx) {
@@ -263,9 +267,9 @@ export async function handleWidget(interaction, ctx) {
     case 'basics': return interaction.showModal(basicsForm(getQuest(db, id)));
     case 'details': return interaction.showModal(detailsForm(getQuest(db, id)));
     case 'when': return interaction.update(whenView(db, getQuest(db, id), clock));
-    case 'tz': case 'day': case 'hour': case 'minute': case 'whenclear': {
+    case 'tz': case 'day': case 'day2': case 'hour': case 'minute': case 'whenclear': {
       if (action === 'whenclear') clearSession(db, id);
-      else setSessionPart(db, id, { tz: 'timezone', day: 'date' }[action] ?? action, interaction.values[0], clock.timezone);
+      else setSessionPart(db, id, { tz: 'timezone', day: 'date', day2: 'date' }[action] ?? action, interaction.values[0], clock.timezone);
       await interaction.update(whenView(db, getQuest(db, id), clock));
       return refreshPost(interaction, db, id);
     }
