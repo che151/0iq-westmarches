@@ -1,6 +1,6 @@
 import { GameError } from './errors.js';
 import { getQty } from './inventory.js';
-import { assertCanAct, getStatus } from './actions.js';
+import { assertCanAct, dayStartsAt, getStatus } from './actions.js';
 import { addDays } from './time.js';
 import { transaction } from '../db/index.js';
 
@@ -54,21 +54,35 @@ export function findRecipe(db, name) {
     : `There's no recipe called "${clean}". Use \`/recipes\` to see them all.`);
 }
 
+export function getRecipe(db, id) {
+  const recipe = listRecipes(db).find((r) => r.id === Number(id));
+  if (!recipe) throw new GameError('That recipe no longer exists.');
+  return recipe;
+}
+
+// Checks a craft could start now, without changing anything (for the confirm screen).
+export function prepareCraft(db, discordId, recipeName, { now = new Date(), timezone, resetHour } = {}) {
+  const status = getStatus(db, discordId, { now, timezone, resetHour });
+  assertCanAct(status);
+  const recipe = findRecipe(db, recipeName);
+  const pid = status.player.id;
+  const inputs = recipe.inputs.map((i) => ({ ...i, have: getQty(db, pid, i.id) }));
+  const missing = inputs.filter((i) => i.have < i.qty);
+  if (missing.length) {
+    throw new GameError(`You're missing ingredients for **${recipe.name}**: ` +
+      missing.map((m) => `${m.qty - m.have} ${m.name}`).join(', ') + '.');
+  }
+  const finishesOn = addDays(status.today, recipe.days);
+  return { status, recipe: { ...recipe, inputs }, finishesOn,
+    readyAt: dayStartsAt(finishesOn, { now, timezone, resetHour }) };
+}
+
 // Uses today's action: takes the ingredients now, delivers the result on the finish day.
 // The player can't act again until it's done.
 export function startCraft(db, discordId, recipeName, { now = new Date(), timezone, resetHour } = {}) {
   return transaction(db, () => {
-    const status = getStatus(db, discordId, { now, timezone, resetHour });
-    assertCanAct(status);
-    const recipe = findRecipe(db, recipeName);
+    const { status, recipe } = prepareCraft(db, discordId, recipeName, { now, timezone, resetHour });
     const pid = status.player.id;
-    const missing = recipe.inputs
-      .map((i) => ({ ...i, have: getQty(db, pid, i.id) }))
-      .filter((i) => i.have < i.qty);
-    if (missing.length) {
-      throw new GameError(`You're missing ingredients for **${recipe.name}**: ` +
-        missing.map((m) => `${m.qty - m.have} ${m.name}`).join(', ') + '.');
-    }
     for (const i of recipe.inputs) {
       db.prepare('UPDATE player_inventory SET qty = qty - ? WHERE player_id = ? AND item_id = ?').run(i.qty, pid, i.id);
     }

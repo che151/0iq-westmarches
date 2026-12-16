@@ -35,6 +35,8 @@ test('one backup per day, keeping only the newest days', (t) => {
 test('manual backup', (t) => {
   const db = freshDb(t);
   const file = manualBackup(db, tmpDir(t), new Date('2026-12-16T14:30:00Z'));
-  assert.match(path.basename(file), /^manual-2026-12-16-14-30\.db$/);
+  assert.match(path.basename(file), /^manual-2026-12-16-14-30-00\.db$/);
+  const again = manualBackup(db, path.dirname(file), new Date('2026-12-16T14:30:00Z'));
+  assert.match(path.basename(again), /^manual-2026-12-16-14-30-00-2\.db$/);
   assert.ok(fs.statSync(file).size > 0);
 });

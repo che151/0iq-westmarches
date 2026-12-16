@@ -1,4 +1,7 @@
-import { SlashCommandBuilder } from 'discord.js';
+import {
+  ActionRowBuilder, ModalBuilder, SlashCommandBuilder, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle,
+} from 'discord.js';
+import { ButtonStyle, button, card, cid, COLORS, open, row, text, view } from '../ui/kit.js';
 import {
   addCharacter, listCharacters, removeCharacter, requirePlayer, updateCharacterSheet,
 } from '../game/players.js';
@@ -55,4 +58,49 @@ export async function execute(interaction, { db }) {
       : `${whose} no characters yet.${user.id === me ? ' Add one with `/character add`.' : ''}`,
     flags: PRIVATE,
   });
+}
+
+// Your characters, with buttons to add or remove one.
+export function charactersView(db, discordId, notice = null) {
+  const player = requirePlayer(db, discordId);
+  const chars = listCharacters(db, player.id);
+  const remove = chars.length ? new StringSelectMenuBuilder().setCustomId(cid('character', 'remove'))
+    .setPlaceholder('Remove a character…')
+    .addOptions(chars.slice(0, 25).map((c) => ({ label: c.name.slice(0, 100), value: c.name.slice(0, 100) }))) : null;
+  return view(
+    card(COLORS.blue,
+      text('## 👤 Your PCs' + (notice ? `\n${notice}` : '')),
+      text(chars.length ? chars.map(line).join('\n')
+        : 'No characters yet. Add one to be able to propose and vote on hub projects.')),
+    row(button(cid('character', 'add'), '➕ Add a character', ButtonStyle.Success), open('status')),
+    remove && row(remove),
+  );
+}
+
+function addForm() {
+  const input = (id, label, required, placeholder, max) => new ActionRowBuilder().addComponents(
+    new TextInputBuilder().setCustomId(id).setLabel(label).setStyle(TextInputStyle.Short).setRequired(required)
+      .setPlaceholder(placeholder).setMaxLength(max));
+  return new ModalBuilder().setCustomId(cid('character', 'addform')).setTitle('New character').addComponents(
+    input('name', 'Name', true, 'Elra Moonwhisper', 60),
+    input('sheet', 'Sheet link (optional)', false, 'https://app.roll20.net/… or dndbeyond.com/…', 300));
+}
+
+export async function handleWidget(interaction, { db }) {
+  const me = interaction.user.id;
+  const [, action] = interaction.customId.split(':');
+  if (action === 'open') return interaction.reply(charactersView(db, me));
+  if (action === 'add') return interaction.showModal(addForm());
+  if (action === 'addform') {
+    const c = addCharacter(db, me, {
+      name: interaction.fields.getTextInputValue('name'),
+      sheetUrl: interaction.fields.getTextInputValue('sheet') || null,
+    });
+    const v = charactersView(db, me, `✅ Added **${c.name}**.`);
+    return interaction.isFromMessage?.() ? interaction.update(v) : interaction.reply(v);
+  }
+  if (action === 'remove') {
+    const c = removeCharacter(db, me, interaction.values[0]);
+    return interaction.update(charactersView(db, me, `Removed **${c.name}**.`));
+  }
 }

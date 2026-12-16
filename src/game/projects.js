@@ -381,6 +381,68 @@ export function dmFinish(db, name) {
   return p;
 }
 
+// "50 gp; 10 Granite; 5 Iron Ingot" -> [{ itemName, amount }]. Used by the catalog file and the DM form.
+export function parseCostList(text) {
+  return String(text ?? '').split(/[;\n]/).map((s) => s.trim()).filter(Boolean).map((part) => {
+    if (/^\d+\s*(pp|gp|sp|cp)\b/i.test(part)) return { itemName: 'Coins', amount: part };
+    const m = part.match(/^(\d+)\s*x?\s+(.+)$/i);
+    if (!m) throw new GameError(`I couldn't read the cost "${part}". Write it like \`50 gp; 10 Granite; 5 Iron Ingot\`.`);
+    return { itemName: m[2], amount: m[1] };
+  });
+}
+
+// "Forge 2" -> { building: 'Forge', level: 2 }; "" -> one-off upgrade
+export function parseBuildingLevel(text) {
+  const t = String(text ?? '').trim();
+  if (!t) return { building: null, level: null };
+  const m = t.match(/^(.+?)\s+(?:level\s+|lvl\s*|l)?(\d+)$/i);
+  if (!m) throw new GameError(`Write the building and level like \`Forge 2\`, or leave it empty for a one-off upgrade.`);
+  return { building: m[1].trim(), level: Number(m[2]) };
+}
+
+// The DM form: creates a project (id null) or updates one, costs included, all or nothing.
+export function saveProjectForm(db, id, { name, buildingLevel, days, description, costs }) {
+  return transaction(db, () => {
+    const { building, level } = parseBuildingLevel(buildingLevel);
+    const buildDays = Number(String(days).trim());
+    if (!Number.isInteger(buildDays) || buildDays < 1) throw new GameError('Build days must be a whole number of 1 or more.');
+    const lines = parseCostList(costs);
+    let p;
+    if (id == null) {
+      p = addProject(db, { name, building, level, buildDays, description: description?.trim() || null });
+    } else {
+      p = getProject(db, id);
+      if (!p) throw new GameError('That project no longer exists.');
+      const clean = String(name).trim();
+      if (!clean) throw new GameError('The project needs a name.');
+      if (db.prepare('SELECT 1 FROM hub_projects WHERE lower(name) = lower(?) AND id != ?').get(clean, id)) {
+        throw new GameError(`There's already a project called "${clean}".`);
+      }
+      if (building != null && db.prepare('SELECT 1 FROM hub_projects WHERE building = ? AND level = ? AND id != ?')
+        .get(building, level, id)) throw new GameError(`${building} level ${level} already exists.`);
+      db.prepare(`UPDATE hub_projects SET name = ?, building = ?, level = ?, build_days = ?, description = ?
+        WHERE id = ?`).run(clean, building, level, buildDays, description?.trim() || null, id);
+    }
+    const current = getProject(db, p.id);
+    if (['building', 'built'].includes(current.status)) {
+      // Already paid: the cost lines must stay exactly the same
+      const key = (list) => JSON.stringify(list.map((c) => [c.item_id, c.qty]).sort());
+      const wanted = lines.map((c) => {
+        const item = findItem(db, c.itemName);
+        return { item_id: item.id, qty: item.name === 'Coins' ? parseCoins(c.amount) : Number(c.amount) };
+      });
+      if (key(wanted) !== key(getCosts(db, p.id))) {
+        throw new GameError(`**${current.name}** is already paid for; its costs can't change.`);
+      }
+    } else {
+      db.prepare('DELETE FROM project_costs WHERE project_id = ?').run(p.id);
+      for (const c of lines) setCost(db, current.name, c.itemName, c.amount);
+    }
+    const after = getCosts(db, p.id);
+    return { project: getProject(db, p.id), costs: after };
+  });
+}
+
 // ---- Loading the catalog file -----------------------------------------------------
 
 // Adds the projects from db/data/projects.tsv that the database doesn't have yet.
@@ -394,15 +456,7 @@ export function loadProjects(db, rows) {
         name: r.name, building: r.building || null, level: r.level ? Number(r.level) : null,
         buildDays: Number(r.build_days || 1), description: r.description || null,
       });
-      for (const part of (r.costs || '').split(';').map((s) => s.trim()).filter(Boolean)) {
-        const money = /^\d+\s*(pp|gp|sp|cp)\b/i.test(part);
-        if (money) setCost(db, p.name, 'Coins', part);
-        else {
-          const m = part.match(/^(\d+)\s+(.+)$/);
-          if (!m) throw new Error(`Can't read the cost "${part}" of ${r.name}`);
-          setCost(db, p.name, m[2], m[1]);
-        }
-      }
+      for (const c of parseCostList(r.costs)) setCost(db, p.name, c.itemName, c.amount);
       added.push(p.name);
     }
     return added;

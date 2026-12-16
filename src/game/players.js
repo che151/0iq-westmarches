@@ -1,4 +1,4 @@
-import { GameError } from './errors.js';
+import { GameError, NotRegisteredError } from './errors.js';
 
 export function getPlayer(db, discordId) {
   return db.prepare('SELECT * FROM players WHERE discord_id = ?').get(discordId) ?? null;
@@ -7,9 +7,8 @@ export function getPlayer(db, discordId) {
 export function requirePlayer(db, discordId, who = 'You') {
   const player = getPlayer(db, discordId);
   if (!player) {
-    throw new GameError(who === 'You'
-      ? "You're not registered yet. Use `/register` first."
-      : `${who} isn't registered yet.`);
+    if (who === 'You') throw new NotRegisteredError();
+    throw new GameError(`${who} isn't registered yet.`);
   }
   return player;
 }
