@@ -11,6 +11,7 @@
     "start": "node --env-file-if-exists=.env src/index.js",
     "deploy-commands": "node --env-file-if-exists=.env scripts/deploy-commands.js",
     "build-db": "node scripts/build-db.js",
+    "backup": "node --env-file-if-exists=.env scripts/backup.js",
     "load-projects": "node --env-file-if-exists=.env scripts/load-projects.js",
     "test": "node --test"
   },

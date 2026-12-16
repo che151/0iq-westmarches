@@ -4,6 +4,7 @@ import * as contribute from './contribute.js';
 import * as craft from './craft.js';
 import * as dm from './dm.js';
 import * as gather from './gather.js';
+import * as help from './help.js';
 import * as hub from './hub.js';
 import * as inventory from './inventory.js';
 import * as ping from './ping.js';
@@ -14,4 +15,4 @@ import * as register from './register.js';
 import * as status from './status.js';
 import * as voteCancel from './vote-cancel.js';
 
-export const commands = [ping, register, character, inventory, gather, recipes, craft, status, contribute, hub, projects, propose, voteCancel, dm];
+export const commands = [help, ping, register, character, inventory, gather, recipes, craft, status, contribute, hub, projects, propose, voteCancel, dm];

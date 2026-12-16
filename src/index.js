@@ -1,6 +1,10 @@
 import { Client, Events, GatewayIntentBits, MessageFlags } from 'discord.js';
 import { clock, config, requireConfig } from './config.js';
+import fs from 'node:fs';
 import { openDb } from './db/index.js';
+import { dailyBackup } from './db/backup.js';
+import { gameDate } from './game/time.js';
+import { buildDb } from '../scripts/build-db.js';
 import { commands } from './commands/index.js';
 import { GameError } from './game/errors.js';
 import { deliverCrafts } from './game/actions.js';
@@ -8,6 +12,11 @@ import { projectTick } from './projectWatch.js';
 import { makeAnnouncer } from './announce.js';
 
 requireConfig('token');
+if (!fs.existsSync(config.dbPath)) {
+  // First start (e.g. on a new host): create the database with the item catalog.
+  buildDb(config.dbPath);
+  console.log(`Created a new database at ${config.dbPath}`);
+}
 const db = openDb(config.dbPath);
 const byName = new Map(commands.map((c) => [c.data.name, c]));
 
@@ -16,7 +25,7 @@ const announce = makeAnnouncer(client, config);
 const ctx = { db, config, clock, announce };
 
 // Every minute: deliver crafts whose day has come (and tell their owners by DM),
-// count project polls, pay for approved projects and finish builds.
+// count project polls, pay for approved projects, finish builds, and back up the database once a day.
 let ticking = false;
 async function deliveryTick() {
   if (ticking) return; // the last one is still running
@@ -38,6 +47,14 @@ async function tick() {
     await projectTick(client, ctx);
   } catch (err) {
     console.error('Project check failed:', err);
+  }
+  try {
+    const file = dailyBackup(db, config.backupDir, {
+      date: gameDate(new Date(), clock.timezone, clock.resetHour), keep: config.backupKeep,
+    });
+    if (file) console.log(`Backed up the database to ${file}`);
+  } catch (err) {
+    console.error('Backup failed:', err);
   }
 }
 
@@ -81,4 +98,10 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
   process.on(signal, () => { client.destroy(); db.close(); process.exit(0); });
 }
 
-client.login(config.token);
+client.login(config.token).catch((err) => {
+  console.error(err.code === 'TokenInvalid'
+    ? 'Discord refused the token. Check DISCORD_TOKEN (Developer Portal > Bot > Reset Token).'
+    : `Couldn't connect to Discord: ${err.message}`);
+  db.close();
+  process.exit(1);
+});
