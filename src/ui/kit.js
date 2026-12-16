@@ -68,8 +68,8 @@ export const row = (...items) => new ActionRowBuilder().addComponents(...items.f
 // A shortcut to another command's screen, e.g. "🎒 Inventory" under a gathering result.
 // The command answers "<name>:open" with a new private message.
 export const SHORTCUTS = {
-  inventory: '🎒 Inventory', recipes: '📜 Recipes', projects: '🏛️ Projects', hub: '🏦 Hub fund', status: '🕒 My day',
-  character: '👤 Characters', contribute: '🤝 Contribute', help: '❓ Help', register: '👋 Join',
+  inventory: '🎒 Inventory', recipes: '📜 Recipes', projects: '🏛️ Projects', hub: '🏦 Hub', status: '🎲 Actions',
+  character: '👤 PCs', contribute: '🤝 Contribute', help: '❓ Help', register: '👋 Join',
 };
 export const open = (command) => button(cid(command, 'open'), SHORTCUTS[command]);
 

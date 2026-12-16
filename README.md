@@ -44,7 +44,7 @@ Needs Node.js 22.13 or newer (any later version, including 26, works). The datab
 
 DMs are members with the role named in `DM_ROLE_NAME` (default `DM`), or server admins.
 
-**The panel:** run `/dm panel` in a channel made for the bot. It posts a welcome card with buttons (👋 Join, 👤 Characters, 🕒 My day, 🎒 Inventory, 📜 Recipes, 🤝 Contribute, 🏦 Hub fund, 🏛️ Projects, ❓ Help) and pins it if it has the Pin Messages permission. Players can do everything from there without learning a single command. Each button opens a private screen for whoever pressed it. The panel keeps working forever, even after the bot restarts.
+**The panel:** run `/dm panel` in a channel made for the bot. It posts a welcome card with buttons (👋 Join, 👤 PCs, 🎲 Actions, 🎒 Inventory, 📜 Recipes, 🏦 Hub, 🏛️ Projects, ❓ Help; contributing is under 🏦 Hub) and pins it if it has the Pin Messages permission. Players can do everything from there without learning a single command. Each button opens a private screen for whoever pressed it. The panel keeps working forever, even after the bot restarts.
 
 Most answers are cards with buttons: page arrows, a 🔍 search form, type and status filters, and shortcuts between screens (e.g. 🎒 Inventory under a gathering result, 🏛️ Projects under the hub fund). `/craft` and the 🔨 button in `/recipes` ask for confirmation before using your action. `/status` has Forage / Mine buttons when your action is free.
 

@@ -22,7 +22,7 @@ export function hubView(db, { page = 0, query = '' } = {}) {
   const medals = ['🥇', '🥈', '🥉', '4.', '5.'];
   return view(
     card(COLORS.gold,
-      text(`## 🏦 Hub fund\n💰 **Gold:** ${formatCoins(coins)}`),
+      text(`## 🏦 Hub\n💰 **Gold:** ${formatCoins(coins)}`),
       line(),
       text(body),
       items.length && text(`-# Page ${p.page + 1}/${p.pages} · ${items.length} kind${items.length === 1 ? '' : 's'} of item` +

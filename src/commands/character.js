@@ -69,7 +69,7 @@ export function charactersView(db, discordId, notice = null) {
     .addOptions(chars.slice(0, 25).map((c) => ({ label: c.name.slice(0, 100), value: c.name.slice(0, 100) }))) : null;
   return view(
     card(COLORS.blue,
-      text('## 👤 Your characters' + (notice ? `\n${notice}` : '')),
+      text('## 👤 Your PCs' + (notice ? `\n${notice}` : '')),
       text(chars.length ? chars.map(line).join('\n')
         : 'No characters yet. Add one to be able to propose and vote on hub projects.')),
     row(button(cid('character', 'add'), '➕ Add a character', ButtonStyle.Success), open('status')),

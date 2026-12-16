@@ -29,7 +29,7 @@ export function statusView(db, discordId, clock) {
   }
   const delivered = s.delivered.map((d) => `📦 Your **${d.recipe_name}** finished: +${d.output_qty} ${d.output_name}.`);
   return view(
-    card(color, text('## 🕒 Your day'), delivered.length && text(delivered.join('\n')), text(body)),
+    card(color, text('## 🎲 Actions'), delivered.length && text(delivered.join('\n')), text(body)),
     s.canAct ? row(button(cid('gather', 'do', 'forage'), '🌿 Forage', ButtonStyle.Success),
       button(cid('gather', 'do', 'mining'), '⛏️ Mine', ButtonStyle.Success), open('recipes'), open('inventory'))
       : row(open('inventory'), open('recipes')),

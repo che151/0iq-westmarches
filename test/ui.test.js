@@ -93,7 +93,7 @@ test('every screen builds valid Discord components', (t) => {
   json(projectsView(db, { clock, guildId: 'g' }));
   json(projectsView(db, { clock, guildId: 'g', status: 'built' }));
   json(hubView(db));
-  json(panelView());
+  json(panelView(clock));
   assert.match(JSON.stringify(json(charactersView(db, '1'))), /Elra/);
   contribute(db, '1', 'Granite', '2');
   contribute(db, '1', 'gold', '3');

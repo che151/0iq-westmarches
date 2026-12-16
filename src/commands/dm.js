@@ -8,6 +8,7 @@ import {
   saveProjectForm, setCost,
 } from '../game/projects.js';
 import { requireDm } from './util.js';
+import { nextReset } from '../game/time.js';
 import { fundProjects, tellWaiting } from '../projectWatch.js';
 
 const target = (o) => o.setName('player').setDescription('Which player').setRequired(true);
@@ -65,7 +66,7 @@ export async function execute(interaction, ctx) {
   requireDm(interaction, config);
   if (interaction.options.getSubcommandGroup() === 'project') return projectCommand(interaction, ctx);
   const sub = interaction.options.getSubcommand();
-  if (sub === 'panel') return postPanel(interaction);
+  if (sub === 'panel') return postPanel(interaction, clock);
   const user = interaction.options.getUser('player');
   if (sub === 'finish-craft') {
     const r = finishCraftNow(db, user.id, { ...clock });
@@ -139,26 +140,28 @@ async function projectCommand(interaction, ctx) {
 }
 
 // The welcome panel: a public message whose buttons open each screen privately for whoever presses them.
-export function panelView() {
+export function panelView(clock) {
+  // A Discord timestamp shows in each reader's own time zone; ":t" shows only the time of day.
+  const reset = `<t:${Math.floor(nextReset(new Date(), clock.timezone, clock.resetHour).getTime() / 1000)}:t>`;
   return view(
     card(COLORS.gold,
       text('# ⚔️ West Marches\nYour downtime between adventures. Press a button: only you will see the answer.'),
       line(),
-      text('**New here?** Press 👋 **Join**, then add your character.\n' +
+      text('**New here?** Press 👋 **Join**, then add your character under 👤 **PCs**.\n\n' +
         '**Every day** you get one action: 🌿 forage or ⛏️ mine for materials, or 🔨 craft something. ' +
-        'Find both under 🕒 **My day**. The day resets at the same hour every morning.\n' +
-        '**The hub** is everyone\'s: 🤝 contribute materials and gold, then 🏛️ propose and vote on what to build next.')),
-    row(open('register'), open('character'), button(cid('status', 'open'), '🕒 My day', ButtonStyle.Primary)),
-    row(open('inventory'), open('recipes'), button(cid('contribute', 'open'), '🤝 Contribute', ButtonStyle.Success)),
+        `Find them under 🎲 **Actions**. Your action resets every day at ${reset} (your time).\n\n` +
+        '**The hub** is everyone\'s: 🤝 contribute materials and gold, then 🏛️ propose and vote on what to build next.\n')),
+    row(open('register'), open('character'), button(cid('status', 'open'), '🎲 Actions', ButtonStyle.Primary)),
+    row(open('inventory'), open('recipes')),
     row(open('hub'), open('projects'), open('help')),
   );
 }
 
-async function postPanel(interaction) {
+async function postPanel(interaction, clock) {
   const channel = await interaction.client.channels.fetch(interaction.channelId);
   let message;
   try {
-    message = await channel.send(panelView());
+    message = await channel.send(panelView(clock));
   } catch {
     return interaction.reply("I can't post in this channel. Give me View Channel and Send Messages here.");
   }
