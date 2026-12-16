@@ -6,6 +6,7 @@ import {
   addCharacter, listCharacters, removeCharacter, requirePlayer, updateCharacterSheet,
 } from '../game/players.js';
 import { PRIVATE } from './util.js';
+import { GameError } from '../game/errors.js';
 
 export const data = new SlashCommandBuilder()
   .setName('character')
@@ -60,20 +61,42 @@ export async function execute(interaction, { db }) {
   });
 }
 
-// Your characters, with buttons to add or remove one.
+// Your characters, with a button to add one and a menu to manage each.
 export function charactersView(db, discordId, notice = null) {
   const player = requirePlayer(db, discordId);
   const chars = listCharacters(db, player.id);
-  const remove = chars.length ? new StringSelectMenuBuilder().setCustomId(cid('character', 'remove'))
-    .setPlaceholder('Remove a character…')
-    .addOptions(chars.slice(0, 25).map((c) => ({ label: c.name.slice(0, 100), value: c.name.slice(0, 100) }))) : null;
+  const pick = chars.length ? new StringSelectMenuBuilder().setCustomId(cid('character', 'pick'))
+    .setPlaceholder('Edit or delete a PC…')
+    .addOptions(chars.slice(0, 25).map((c) => ({ label: `${c.banned_at ? '🚫 ' : ''}${c.name}`.slice(0, 100), value: String(c.id) }))) : null;
   return view(
     card(COLORS.blue,
       text('## 👤 Your PCs' + (notice ? `\n${notice}` : '')),
       text(chars.length ? chars.map(line).join('\n')
         : 'No characters yet. Add one to be able to propose and vote on hub projects.')),
     row(button(cid('character', 'add'), '➕ Add a character', ButtonStyle.Success), open('status')),
-    remove && row(remove),
+    pick && row(pick),
+  );
+}
+
+function myCharacter(db, discordId, id) {
+  const player = requirePlayer(db, discordId);
+  const c = listCharacters(db, player.id).find((x) => x.id === Number(id));
+  if (!c) throw new GameError("That PC doesn't exist any more.");
+  return c;
+}
+
+// One PC: change the sheet link, or delete it (with a confirmation).
+function pcView(c, notice = null) {
+  return view(
+    card(c.banned_at ? COLORS.red : COLORS.blue,
+      text(`## 👤 ${c.name}` + (notice ? `\n${notice}` : '') + '\n' +
+        (c.sheet_url ? `Sheet: <${c.sheet_url}>` : 'No sheet link yet.') +
+        (c.banned_at ? `\n🚫 **Banned**${c.ban_reason ? `: ${c.ban_reason}` : ''}. Only an admin can delete this PC.` : ''))),
+    row(
+      button(cid('character', 'sheet', c.id), '🔗 Sheet link', ButtonStyle.Primary),
+      button(cid('character', 'del', c.id), '🗑️ Delete', ButtonStyle.Danger, Boolean(c.banned_at)),
+      button(cid('character', 'back'), '◀ Back'),
+    ),
   );
 }
 
@@ -88,7 +111,7 @@ function addForm() {
 
 export async function handleWidget(interaction, { db }) {
   const me = interaction.user.id;
-  const [, action] = interaction.customId.split(':');
+  const [, action, id] = interaction.customId.split(':');
   if (action === 'open') return interaction.reply(charactersView(db, me));
   if (action === 'add') return interaction.showModal(addForm());
   if (action === 'addform') {
@@ -99,8 +122,31 @@ export async function handleWidget(interaction, { db }) {
     const v = charactersView(db, me, `✅ Added **${c.name}**.`);
     return interaction.isFromMessage?.() ? interaction.update(v) : interaction.reply(v);
   }
-  if (action === 'remove') {
-    const c = removeCharacter(db, me, interaction.values[0]);
-    return interaction.update(charactersView(db, me, `Removed **${c.name}**.`));
+  if (action === 'back') return interaction.update(charactersView(db, me));
+  if (action === 'pick') return interaction.update(pcView(myCharacter(db, me, interaction.values[0])));
+  if (action === 'sheet') {
+    const c = myCharacter(db, me, id);
+    const t = new TextInputBuilder().setCustomId('sheet').setLabel('Sheet link').setStyle(TextInputStyle.Short)
+      .setRequired(true).setPlaceholder('https://app.roll20.net/… or dndbeyond.com/…').setMaxLength(300);
+    if (c.sheet_url) t.setValue(c.sheet_url);
+    return interaction.showModal(new ModalBuilder().setCustomId(cid('character', 'sheetform', c.id))
+      .setTitle(`${c.name}: sheet link`.slice(0, 45)).addComponents(new ActionRowBuilder().addComponents(t)));
+  }
+  if (action === 'sheetform') {
+    const c = myCharacter(db, me, id);
+    const updated = updateCharacterSheet(db, me, { name: c.name, sheetUrl: interaction.fields.getTextInputValue('sheet') });
+    return interaction.update(pcView(updated, '✅ Sheet link saved.'));
+  }
+  if (action === 'del') {
+    const c = myCharacter(db, me, id);
+    return interaction.update(view(
+      card(COLORS.red, text(`## 🗑️ Delete ${c.name}?\nThis can't be undone. Their quest sign-ups go too. ` +
+        'Your items and gold stay: they belong to you, not to the PC.')),
+      row(button(cid('character', 'delyes', c.id), 'Delete', ButtonStyle.Danger), button(cid('character', 'pick2', c.id), 'Cancel'))));
+  }
+  if (action === 'pick2') return interaction.update(pcView(myCharacter(db, me, id)));
+  if (action === 'delyes') {
+    const c = removeCharacter(db, me, myCharacter(db, me, id).name);
+    return interaction.update(charactersView(db, me, `🗑️ Deleted **${c.name}**.`));
   }
 }

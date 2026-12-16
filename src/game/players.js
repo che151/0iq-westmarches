@@ -61,6 +61,7 @@ export function removeCharacter(db, discordId, name) {
   const character = findCharacter(db, player.id, name);
   if (!character) throw new GameError(`You don't have a character called ${name}.`);
   if (character.banned_at) throw new GameError(`**${character.name}** is banned. Only an admin can remove them.`);
+  db.prepare('DELETE FROM quest_signups WHERE character_id = ?').run(character.id);
   db.prepare('DELETE FROM characters WHERE id = ?').run(character.id);
   return character;
 }
