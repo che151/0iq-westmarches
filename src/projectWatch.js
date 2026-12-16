@@ -1,5 +1,5 @@
 // Runs every minute: counts open polls, pays for approved projects when the hub fund
-// has enough, and finishes builds whose day has come. Announces each change in Discord.
+// has enough, and finishes builds whose day has come. Announces each change.
 import { RESTJSONErrorCodes } from 'discord.js';
 import { dayStartsAt } from './game/actions.js';
 import {
@@ -34,21 +34,33 @@ async function readPoll(client, project) {
   }
 }
 
-async function announce(client, config, project, content) {
-  const channelId = config.hubChannelId || project.poll_channel_id;
-  if (!channelId) return;
-  try {
-    const channel = await client.channels.fetch(channelId);
-    await channel.send({ content, allowedMentions: { parse: [] } });
-  } catch (err) {
-    console.error(`Couldn't announce in channel ${channelId}:`, err.message);
-  }
+// Announcing must never stop the bookkeeping, so failures are only logged.
+async function tell(announce, project, content) {
+  await announce(project.poll_channel_id, { content }).catch(() => {});
 }
 
 const readyAt = (date, clock) => `<t:${Math.floor(dayStartsAt(date, clock).getTime() / 1000)}:R>`;
 const missingText = (db, id) => fundingShortfall(db, id).map((c) => formatCost({ ...c, qty: c.missing })).join(', ');
 
-export async function projectTick(client, db, config, clock) {
+// Pays for every approved project the fund can cover, and announces it.
+// Runs every minute, and right after a contribution or a DM approval.
+export async function fundProjects({ db, clock, announce }) {
+  for (const p of startFundedProjects(db, { now: new Date(), ...clock })) {
+    await tell(announce, p, `🏗️ **${p.name}** is funded! The hub fund paid ${p.costs.map(formatCost).join(', ')} ` +
+      `and construction has begun. It'll be finished ${readyAt(p.build_finishes_on, clock)}.`);
+  }
+}
+
+// Says what an approved project still needs, unless it was just paid for.
+export async function tellWaiting({ db, announce }, id) {
+  const p = getProject(db, id);
+  if (p?.status !== 'waiting_funds') return;
+  await tell(announce, p, `💰 **${p.name}** is waiting for funds. The hub still needs: ${missingText(db, p.id)}. ` +
+    'Help out with `/contribute`.');
+}
+
+export async function projectTick(client, ctx) {
+  const { db, config, announce } = ctx;
   const now = new Date();
   const approved = [];
   for (const project of db.prepare("SELECT * FROM hub_projects WHERE status = 'voting'").all()) {
@@ -58,10 +70,10 @@ export async function projectTick(client, db, config, clock) {
       if (r.outcome === 'approved') {
         if (poll.message && !poll.closed) await poll.message.poll.end().catch(() => {});
         approved.push(project.id);
-        await announce(client, config, project,
+        await tell(announce, project,
           `✅ The players approved **${project.name}** with ${r.yes} yes vote${r.yes === 1 ? '' : 's'}!`);
       } else if (r.outcome === 'rejected') {
-        await announce(client, config, project,
+        await tell(announce, project,
           `❌ **${project.name}** wasn't approved (${r.yes} of ${r.needed} yes votes needed). It can be proposed again.`);
       }
     } catch (err) {
@@ -69,22 +81,10 @@ export async function projectTick(client, db, config, clock) {
     }
   }
 
-  for (const p of startFundedProjects(db, { now, ...clock })) {
-    await announce(client, config, p, `🏗️ The hub fund paid ${p.costs.map(formatCost).join(', ')} and ` +
-      `construction of **${p.name}** has begun. It'll be finished ${readyAt(p.build_finishes_on, clock)}.`);
-  }
+  await fundProjects(ctx);
+  for (const id of approved) await tellWaiting(ctx, id);
 
-  // Newly approved projects the fund can't pay yet: say what's missing.
-  for (const id of approved) {
-    const p = getProject(db, id);
-    if (p.status !== 'waiting_funds') continue;
-    const missing = missingText(db, p.id);
-    await announce(client, config, p, missing
-      ? `💰 **${p.name}** is waiting for funds. The hub still needs: ${missing}. Help out with \`/contribute\`.`
-      : `💰 **${p.name}** is waiting its turn: projects approved earlier get paid first.`);
-  }
-
-  for (const p of finishBuilds(db, { now, ...clock })) {
-    await announce(client, config, p, `🎉 **${p.name}** is finished!`);
+  for (const p of finishBuilds(db, { now, ...ctx.clock })) {
+    await tell(announce, p, `🎉 **${p.name}** is built!`);
   }
 }

@@ -8,7 +8,7 @@ export const data = new SlashCommandBuilder()
   .setDescription('Ask the other players to vote on building a hub project')
   .addStringOption((o) => o.setName('project').setDescription('Which building or upgrade').setRequired(true).setAutocomplete(true));
 
-export async function execute(interaction, { db, config }) {
+export async function execute(interaction, { db, config, announce }) {
   const { player, project } = checkProposal(db, interaction.user.id, interaction.options.getString('project'));
   const costs = getCosts(db, project.id);
   const needed = votesNeeded(eligibleVoterIds(db).size, config.voteFraction);
@@ -21,7 +21,7 @@ export async function execute(interaction, { db, config }) {
       `The vote closes in ${POLL_HOURS} hours, or as soon as there are enough yes votes.`,
   ].filter(Boolean).join('\n');
 
-  const response = await interaction.reply({
+  const message = await announce(interaction.channelId, {
     content,
     poll: {
       question: { text: `Build ${project.name}?`.slice(0, 300) },
@@ -29,14 +29,12 @@ export async function execute(interaction, { db, config }) {
       duration: POLL_HOURS,
       allowMultiselect: false,
     },
-    allowedMentions: { users: [] },
-    withResponse: true,
   });
-  const message = response.resource.message;
   startVote(db, project.id, {
     playerId: player.id, channelId: message.channelId, messageId: message.id,
     endsAt: new Date(Date.now() + POLL_HOURS * 3600 * 1000),
   });
+  await interaction.reply(`🗳️ Your proposal for **${project.name}** is up: ${message.url}`);
 }
 
 // Only projects that can be proposed right now.

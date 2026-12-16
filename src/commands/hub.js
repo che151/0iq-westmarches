@@ -32,6 +32,5 @@ export async function execute(interaction, { db }) {
   }
   await interaction.reply({
     content: fitMessage(lines, 'Use a search to narrow it down.'),
-    allowedMentions: { parse: [] }, // show the @names without pinging anyone
   });
 }

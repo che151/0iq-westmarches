@@ -131,9 +131,8 @@ export function countVote(db, projectId, { yesVoterIds, closed = false, now = ne
 
 // ---- Funding and building ---------------------------------------------------
 
-// Approved projects pay from the hub fund in the order they were approved. A project
-// that can't be paid in full waits, and blocks the ones after it, so a cheap later
-// project can't keep jumping the queue.
+// Approved projects pay from the hub fund, in the order they were approved, as soon as
+// the fund has everything they need. One the fund can't cover yet doesn't block the others.
 export function startFundedProjects(db, { now = new Date(), timezone, resetHour } = {}) {
   return transaction(db, () => {
     const started = [];
@@ -141,7 +140,7 @@ export function startFundedProjects(db, { now = new Date(), timezone, resetHour 
       ORDER BY approved_at, id`).all();
     for (const p of waiting) {
       const costs = getCosts(db, p.id);
-      if (costs.some((c) => c.have < c.qty)) break;
+      if (costs.some((c) => c.have < c.qty)) continue;
       for (const c of costs) removeFromHub(db, c.item_id, c.qty);
       const finishesOn = addDays(gameDate(now, timezone, resetHour), p.build_days);
       db.prepare(`UPDATE hub_projects SET status = 'building', build_finishes_on = ? WHERE id = ?`)

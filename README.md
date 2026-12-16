@@ -40,14 +40,16 @@ Needs Node.js 22.13 or newer (any later version, including 26, works). The datab
 
 DMs are members with the role named in `DM_ROLE_NAME` (default `DM`), or server admins.
 
+Command answers are always private: they appear in the chat where the command was used, and only that person sees them. Public messages go to the channel in `ANNOUNCEMENTS_CHANNEL_ID`: polls, approved, funded, built and cancelled projects, and the DM ping for a secret discovery. While that setting is empty (testing), they go to the chat where the command was used.
+
 ## Hub projects
 
 1. A player with at least one character runs `/propose`. The bot posts a Discord poll that lasts 48 hours.
 2. Only registered players with a character count. The project is approved as soon as the "Yes" votes reach half of those players, rounded up (`VOTE_FRACTION`, default `0.5`), and the poll closes early. If the poll ends without enough votes, the project can be proposed again.
-3. An approved project is paid from the hub fund as soon as the fund has everything. Projects are paid in the order they were approved, so a cheap one can't jump the queue.
+3. An approved project is paid from the hub fund as soon as the fund has everything it needs. This happens right after the `/contribute` that completes it. If two projects need the same things, the one approved first is paid first.
 4. Construction takes the project's build days. It finishes at the daily reset hour, and the bot announces it.
 
-The bot checks polls, funds and builds once a minute and announces changes in the poll's channel, or in `HUB_CHANNEL_ID` if you set it. A building's level 2 can only be proposed once level 1 is built.
+The bot checks polls, funds and builds once a minute. A building's level 2 can only be proposed once level 1 is built.
 
 The starting list is in `db/data/projects.tsv` (made-up test projects for now). Edit it in a spreadsheet, then run `npm run load-projects` to add the new rows to an existing database. Projects already in the database are skipped, so changes made with `/dm project` are never overwritten.
 

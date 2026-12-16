@@ -77,7 +77,7 @@ test('a poll passes with enough eligible yes votes and fails when it closes with
   assert.equal(countVote(db, h.id, { yesVoterIds: [], now: at('2026-12-18T12:00:01Z') }).outcome, 'rejected');
 });
 
-test('approved projects are paid in order, then built on their day', (t) => {
+test('approved projects are paid as soon as the fund covers them, then built on their day', (t) => {
   const db = setup(t);
   setCost(db, 'Herb Garden', 'gold', '10 gp');
   setCost(db, 'Herb Garden', 'Greenleaf', '0');
@@ -86,17 +86,29 @@ test('approved projects are paid in order, then built on their day', (t) => {
   dmApprove(db, 'Herb Garden', { now: at('2026-12-16T11:00:00Z') });
   dmGive(db, '1', 'gold', '50 gp');
   contribute(db, '1', 'gold', '50 gp');
-  // The garden is affordable but waits behind the Lighthouse, which was approved first
-  assert.deepEqual(startFundedProjects(db, { now: at('2026-12-16T12:00:00Z'), ...clock }), []);
-
-  dmCancel(db, 'Lighthouse');
+  // The Lighthouse was approved first but the fund can't cover it, so it doesn't hold up the garden
   const started = startFundedProjects(db, { now: at('2026-12-16T12:00:00Z'), ...clock });
   assert.deepEqual(started.map((p) => [p.name, p.build_finishes_on]), [['Herb Garden', '2026-12-18']]);
   assert.equal(getHub(db).coins, 4000);
+  assert.equal(findProject(db, 'Lighthouse').status, 'waiting_funds');
 
   assert.deepEqual(finishBuilds(db, { now: at('2026-12-18T05:59:00Z'), ...clock }), []); // 06:59 Madrid
   assert.deepEqual(finishBuilds(db, { now: at('2026-12-18T06:00:00Z'), ...clock }).map((p) => p.name), ['Herb Garden']);
   assert.equal(findProject(db, 'Herb Garden').status, 'built');
+});
+
+test('when two projects need the same thing, the one approved first is paid first', (t) => {
+  const db = setup(t);
+  for (const name of ['Herb Garden', 'Lighthouse']) {
+    for (const c of ['Greenleaf', 'Limestone', 'Granite', 'Marble', 'Copper Ingot']) setCost(db, name, c, '0');
+    setCost(db, name, 'gold', '10 gp');
+  }
+  dmApprove(db, 'Lighthouse', { now: at('2026-12-16T10:00:00Z') });
+  dmApprove(db, 'Herb Garden', { now: at('2026-12-16T11:00:00Z') });
+  dmGive(db, '1', 'gold', '10 gp');
+  contribute(db, '1', 'gold', 'all');
+  assert.deepEqual(startFundedProjects(db, clock).map((p) => p.name), ['Lighthouse']);
+  assert.equal(findProject(db, 'Herb Garden').status, 'waiting_funds');
 });
 
 test('cancelling a build refunds the hub', (t) => {

@@ -5,12 +5,15 @@ import { commands } from './commands/index.js';
 import { GameError } from './game/errors.js';
 import { deliverCrafts } from './game/actions.js';
 import { projectTick } from './projectWatch.js';
+import { makeAnnouncer } from './announce.js';
 
 requireConfig('token');
 const db = openDb(config.dbPath);
 const byName = new Map(commands.map((c) => [c.data.name, c]));
 
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
+const announce = makeAnnouncer(client, config);
+const ctx = { db, config, clock, announce };
 
 // Every minute: deliver crafts whose day has come (and tell their owners by DM),
 // count project polls, pay for approved projects and finish builds.
@@ -32,7 +35,7 @@ async function tick() {
     console.error('Craft delivery failed:', err);
   }
   try {
-    await projectTick(client, db, config, clock);
+    await projectTick(client, ctx);
   } catch (err) {
     console.error('Project check failed:', err);
   }
@@ -49,13 +52,18 @@ client.on(Events.InteractionCreate, async (interaction) => {
   if (!command) return;
 
   if (interaction.isAutocomplete()) {
-    try { await command.autocomplete?.(interaction, { db, config, clock }); } catch (err) { console.error(err); }
+    try { await command.autocomplete?.(interaction, ctx); } catch (err) { console.error(err); }
     return;
   }
   if (!interaction.isChatInputCommand()) return;
 
+  // Command answers are always private: only the person who used the command sees them.
+  // Public messages go through `announce` instead.
+  const reply = interaction.reply.bind(interaction);
+  interaction.reply = (r) => reply({ ...(typeof r === 'string' ? { content: r } : r), flags: MessageFlags.Ephemeral });
+
   try {
-    await command.execute(interaction, { db, config, clock });
+    await command.execute(interaction, ctx);
   } catch (err) {
     // GameErrors are normal "you can't do that" answers; anything else is a bug.
     const isGame = err instanceof GameError;

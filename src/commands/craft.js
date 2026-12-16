@@ -12,10 +12,9 @@ export async function execute(interaction, { db, clock }) {
   const makes = r.recipe.output_qty > 1 ? `${r.recipe.output_qty} ${r.recipe.output_name}` : r.recipe.output_name;
   const used = r.recipe.inputs.map((i) => `${i.qty} ${i.name}`).join(', ');
   await interaction.reply({
-    content: `🔨 ${interaction.user} started **${r.recipe.name}** (used ${used}). ` +
+    content: `🔨 You started **${r.recipe.name}** (used ${used}). ` +
       `**${makes}** will be ready <t:${ts}:R>, on <t:${ts}:f>.` +
       (r.recipe.requires ? `\n-# Requires: ${r.recipe.requires}` : ''),
-    allowedMentions: { users: [] },
   });
 }
 

@@ -2,6 +2,7 @@ import { SlashCommandBuilder } from 'discord.js';
 import { contribute } from '../game/hub.js';
 import { formatCoins } from '../game/money.js';
 import { getPlayer } from '../game/players.js';
+import { fundProjects } from '../projectWatch.js';
 
 export const data = new SlashCommandBuilder()
   .setName('contribute')
@@ -10,15 +11,16 @@ export const data = new SlashCommandBuilder()
   .addStringOption((o) => o.setName('amount')
     .setDescription('How many, or "all". For gold: "3 gp 5 sp", "250 cp" or "3" for 3 gp').setRequired(true));
 
-export async function execute(interaction, { db }) {
+export async function execute(interaction, ctx) {
+  const { db } = ctx;
   const r = contribute(db, interaction.user.id, interaction.options.getString('item'), interaction.options.getString('amount'));
   const gold = r.item.name === 'Coins';
   const gave = gold ? formatCoins(r.qty) : `${r.qty} ${r.item.name}`;
   const total = gold ? formatCoins(r.hubTotal) : `${r.hubTotal} ${r.item.name}`;
   await interaction.reply({
-    content: `🏛️ ${interaction.user} contributed **${gave}** to the hub. The fund now has ${total}.`,
-    allowedMentions: { users: [] },
+    content: `🏛️ You contributed **${gave}** to the hub. The fund now has ${total}.`,
   });
+  await fundProjects(ctx); // this may have been the last thing an approved project needed
 }
 
 // Suggest only what the player actually has.

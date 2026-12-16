@@ -6,6 +6,7 @@ import {
   addProject, dmApprove, dmCancel, dmFinish, editProject, formatCost, removeProject, setCost,
 } from '../game/projects.js';
 import { requireDm } from './util.js';
+import { fundProjects, tellWaiting } from '../projectWatch.js';
 
 const target = (o) => o.setName('player').setDescription('Which player').setRequired(true);
 const item = (o) => o.setName('item').setDescription('Item name, or "gold"').setRequired(true).setAutocomplete(true);
@@ -52,63 +53,76 @@ export const data = new SlashCommandBuilder()
 const show = (r) => (r.item.name === 'Coins' ? formatCoins(r.qty) : `${r.qty} ${r.item.name}`);
 const showTotal = (r) => (r.item.name === 'Coins' ? formatCoins(r.total) : `${r.total} ${r.item.name}`);
 
-export async function execute(interaction, { db, config, clock }) {
+export async function execute(interaction, ctx) {
+  const { db, config, clock } = ctx;
   requireDm(interaction, config);
-  if (interaction.options.getSubcommandGroup() === 'project') return projectCommand(interaction, { db });
+  if (interaction.options.getSubcommandGroup() === 'project') return projectCommand(interaction, ctx);
   const sub = interaction.options.getSubcommand();
   const user = interaction.options.getUser('player');
   if (sub === 'finish-craft') {
     const r = finishCraftNow(db, user.id, { ...clock });
     const d = r.delivered[0];
-    await interaction.reply(`${interaction.user} finished ${user}'s **${d.recipe_name}**: +${d.output_qty} ${d.output_name}.`);
+    await interaction.reply(`You finished ${user}'s **${d.recipe_name}**: +${d.output_qty} ${d.output_name}.`);
     return;
   }
   if (sub === 'reset-action') {
     resetAction(db, user.id, { ...clock });
-    await interaction.reply(`${interaction.user} gave ${user} back today's action.`);
+    await interaction.reply(`You gave ${user} back today's action.`);
     return;
   }
   const itemName = interaction.options.getString('item');
   const amt = interaction.options.getString('amount');
   const r = sub === 'give' ? dmGive(db, user.id, itemName, amt) : dmTake(db, user.id, itemName, amt);
   const verb = sub === 'give' ? `gave **${show(r)}** to` : `took **${show(r)}** from`;
-  await interaction.reply(`${interaction.user} ${verb} ${user}. They now have ${showTotal(r)}.`);
+  await interaction.reply(`You ${verb} ${user}. They now have ${showTotal(r)}.`);
 }
 
-async function projectCommand(interaction, { db }) {
+async function projectCommand(interaction, ctx) {
+  const { db, announce } = ctx;
+  const announceHere = (text) => announce(interaction.channelId, { content: text }).catch(() => {});
   const sub = interaction.options.getSubcommand();
   const o = interaction.options;
   const name = o.getString('project');
-  const by = `${interaction.user}`;
   let content;
+  let publicText = null;
   if (sub === 'add') {
     const p = addProject(db, {
       name: o.getString('name'), buildDays: o.getInteger('days'), description: o.getString('description'),
       building: o.getString('building'), level: o.getInteger('level'),
     });
-    content = `${by} added the project **${p.name}**. Set its costs with \`/dm project cost\`.`;
+    content = `Added the project **${p.name}**. Set its costs with \`/dm project cost\`.`;
   } else if (sub === 'edit') {
     const p = editProject(db, name, { description: o.getString('description'), buildDays: o.getInteger('days') });
-    content = `${by} updated **${p.name}**: ${p.build_days} day${p.build_days === 1 ? '' : 's'} to build.` +
+    content = `Updated **${p.name}**: ${p.build_days} day${p.build_days === 1 ? '' : 's'} to build.` +
       (p.description ? `\n> ${p.description}` : '');
   } else if (sub === 'cost') {
     const r = setCost(db, name, o.getString('item'), o.getString('amount'));
-    content = `${by} set the cost of **${r.project.name}** to: ${r.costs.length ? r.costs.map(formatCost).join(', ') : 'nothing'}.`;
+    content = `Set the cost of **${r.project.name}** to: ${r.costs.length ? r.costs.map(formatCost).join(', ') : 'nothing'}.`;
   } else if (sub === 'remove') {
-    content = `${by} removed the project **${removeProject(db, name).name}**.`;
+    content = `Removed the project **${removeProject(db, name).name}**.`;
   } else if (sub === 'approve') {
     const p = dmApprove(db, name, { channelId: interaction.channelId });
     if (p.wasVoting) await endPoll(interaction, p);
-    content = `${by} approved **${p.name}**. It'll be paid from the hub fund as soon as there's enough.`;
+    content = `You approved **${p.name}**. It'll be paid from the hub fund as soon as there's enough.`;
+    await interaction.reply(content);
+    await announceHere(`✅ The DMs approved **${p.name}**!`);
+    await fundProjects(ctx);
+    await tellWaiting(ctx, p.id);
+    return;
   } else if (sub === 'cancel') {
     const r = dmCancel(db, name);
     if (r.project.status === 'voting') await endPoll(interaction, r.project);
-    content = `${by} cancelled **${r.project.name}**. It can be proposed again.` +
+    content = `You cancelled **${r.project.name}**. It can be proposed again.` +
       (r.refunded.length ? ` The hub fund got back ${r.refunded.map(formatCost).join(', ')}.` : '');
+    publicText = (`🚫 The DMs cancelled **${r.project.name}**.` +
+      (r.refunded.length ? ` The hub fund got back ${r.refunded.map(formatCost).join(', ')}.` : ''));
   } else if (sub === 'finish') {
-    content = `🎉 ${by} finished the construction of **${dmFinish(db, name).name}**!`;
+    const p = dmFinish(db, name);
+    content = `You finished the construction of **${p.name}**.`;
+    publicText = `🎉 **${p.name}** is built!`;
   }
   await interaction.reply({ content, allowedMentions: { parse: [] } });
+  if (publicText) await announceHere(publicText);
 }
 
 // Close the Discord poll of a project the DM decided on.
