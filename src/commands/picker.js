@@ -11,7 +11,7 @@
 import {
   ActionRowBuilder, ModalBuilder, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle,
 } from 'discord.js';
-import { ButtonStyle, button, card, cid, COLORS, open, paginate, row, text, view } from '../ui/kit.js';
+import { ButtonStyle, button, card, cid, COLORS, line, open, paginate, row, table, text, view } from '../ui/kit.js';
 import { GameError } from '../game/errors.js';
 import { addItem, removeItem } from '../game/inventory.js';
 import { addToHub, removeFromHub } from '../game/hub.js';
@@ -96,6 +96,12 @@ export function pickerView(db, userId, mode, dest, notice = null) {
       text(`## ${m.title(dest)}` + (notice ? `\n${notice}` : '') +
         (mode === 'contribute' ? '\n-# Free: it doesn\'t use your daily action.' : '')),
       text(intro),
+      p.items.length && line(),
+      // the same items as in the dropdown below, readable at a glance
+      p.items.length && text(table(p.items.map((r) => ({ name: r.name, have: r.have, type: r.category })), [
+        { key: 'name', title: 'Item', max: 26 },
+        ...(limited ? [{ key: 'have', title: 'Qty', align: 'right' }] : []),
+        { key: 'type', title: 'Type', max: 14 }])),
       rows.length && text(`-# ${found.length} item${found.length === 1 ? '' : 's'}${filters ? ` · ${filters}` : ''}` +
         (p.pages > 1 ? ` · page ${p.page + 1}/${p.pages}` : '') +
         (gold && limited ? ` · gold: ${formatCoins(gold.have)}` : ''))),
