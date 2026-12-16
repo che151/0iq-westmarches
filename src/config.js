@@ -9,6 +9,9 @@ export const config = {
   timezone: env.TIMEZONE || 'Europe/Madrid',
   resetHour: Number(env.DAY_RESET_HOUR ?? 7), // the daily action resets at this hour (0-23)
   dmRoleName: env.DM_ROLE_NAME || 'DM',
+  // Polls and announcements go here. Empty = the chat where the command was used (for testing).
+  announcementsChannelId: env.ANNOUNCEMENTS_CHANNEL_ID || null,
+  voteFraction: Number(env.VOTE_FRACTION || 0.5), // share of eligible players whose yes approves a project
 };
 
 // What the game rules need to know about time

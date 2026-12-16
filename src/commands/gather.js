@@ -11,7 +11,7 @@ export const data = new SlashCommandBuilder()
 
 const RARITY_ICON = { common: '⚪', uncommon: '🟢', rare: '🔵', 'very rare': '🟣', legendary: '🟠' };
 
-export async function execute(interaction, { db, config, clock }) {
+export async function execute(interaction, { db, config, clock, announce }) {
   const source = interaction.options.getString('where');
   const now = new Date();
   const r = gather(db, interaction.user.id, source, { now, ...clock });
@@ -20,17 +20,18 @@ export async function execute(interaction, { db, config, clock }) {
 
   if (r.secret) {
     const dmRole = interaction.guild?.roles.cache.find((role) => role.name === config.dmRoleName);
-    await interaction.reply({
-      content: `${interaction.user} ${verb} and rolled a **100**… ✨ **Secret discovery!** ` +
-        `${dmRole ? `${dmRole}` : 'A DM'} will tell you what you found. ${next}`,
-      allowedMentions: { roles: dmRole ? [dmRole.id] : [], users: [] },
-    });
+    await interaction.reply(`You ${verb.slice(3)} and rolled a **100**… ✨ **Secret discovery!** ` +
+      `A DM will tell you what you found. ${next}`);
+    // Let the DMs know, without saying anything about the find itself.
+    await announce(interaction.channelId, {
+      content: `✨ ${dmRole ?? 'DMs'}: ${interaction.user} rolled a **100** while ${source === 'forage' ? 'foraging' : 'mining'}. Secret discovery!`,
+      allowedMentions: { roles: dmRole ? [dmRole.id] : [] },
+    }).catch(() => {});
     return;
   }
   const icon = RARITY_ICON[r.item.rarity] ?? '';
   await interaction.reply({
-    content: `${interaction.user} ${verb} and rolled ${r.roll}: found **${r.item.name}** ` +
+    content: `You ${verb.slice(3)} and rolled ${r.roll}: found **${r.item.name}** ` +
       `${icon} *(${r.item.rarity ?? 'unknown'})*. ${next}`,
-    allowedMentions: { users: [] },
   });
 }

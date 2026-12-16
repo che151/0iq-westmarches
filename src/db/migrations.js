@@ -14,6 +14,22 @@ export const migrations = [
       );
       CREATE INDEX IF NOT EXISTS contributions_player ON contributions(player_id);`,
   },
+  {
+    version: 2,
+    name: 'project polls',
+    sql: `
+      ALTER TABLE hub_projects ADD COLUMN poll_channel_id TEXT;  -- where the poll was posted
+      ALTER TABLE hub_projects ADD COLUMN poll_ends_at TEXT;     -- ISO time the poll closes
+      ALTER TABLE hub_projects ADD COLUMN approved_at TEXT;      -- ISO time; funds are spent in this order`,
+  },
+  {
+    version: 3,
+    name: 'cancel polls',
+    sql: `
+      ALTER TABLE hub_projects ADD COLUMN cancel_poll_channel_id TEXT;  -- a players' vote to cancel an
+      ALTER TABLE hub_projects ADD COLUMN cancel_poll_message_id TEXT;  -- approved project (queued or
+      ALTER TABLE hub_projects ADD COLUMN cancel_poll_ends_at TEXT;     -- under construction)`,
+  },
 ];
 
 export function migrate(db) {

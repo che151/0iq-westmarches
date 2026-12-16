@@ -1,0 +1,8 @@
+name	building	level	build_days	description	costs
+Forge level 1	Forge	1	3	A proper hub forge. Smelting and smithing recipes no longer need a trip to town.	50 gp; 10 Granite; 5 Wooden Plank; 5 Iron Ingot
+Forge level 2	Forge	2	5	Bigger furnace and a master's anvil, fit for steel work.	150 gp; 10 Steel Ingot; 10 Coal; 10 Granite
+Adventurer's Guild level 1	Adventurer's Guild	1	2	A notice board under a roof, with a counter and a guild clerk.	25 gp; 10 Wooden Plank; 5 Limestone
+Adventurer's Guild level 2	Adventurer's Guild	2	4	A real hall with rooms to rent and a map room.	100 gp; 20 Wooden Plank; 10 Limestone; 5 Slate
+Docks level 1	Docks	1	4	A sturdy pier so ships from all three continents can moor.	80 gp; 20 Wooden Plank; 5 Iron Ingot
+Herb Garden			2	Walled beds for growing common herbs near the hub.	10 gp; 5 Limestone; 3 Greenleaf
+Lighthouse			6	A stone lighthouse that guides ships to the island at night.	200 gp; 30 Granite; 10 Marble; 5 Copper Ingot

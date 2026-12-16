@@ -29,12 +29,32 @@ Needs Node.js 22.13 or newer (any later version, including 26, works). The datab
 | `/craft recipe` | Players | Use today's action: takes the ingredients and starts the craft. You're busy until it's done; the result arrives at the reset hour of the finish day, with a DM from the bot |
 | `/contribute item amount` | Players | Give items or gold to the hub fund (`all` gives everything of that item). Free, doesn't use your action |
 | `/hub [search]` | Anyone | What's in the hub fund, and the top contributors |
+| `/projects [search] [status]` | Anyone | Hub buildings and upgrades: cost (✓ = the fund has enough), status, what has to be built first |
+| `/propose project` | Players with a character | Posts a Yes/No poll to build that project (see "Hub projects" below) |
+| `/vote-cancel project` | Players with a character | Posts a Yes/No poll to cancel the queued project, e.g. if gathering its materials takes too long. Not possible once it's under construction |
 | `/status` | Players | Whether your action is free today, and how long until the next one. The day resets at `DAY_RESET_HOUR` (default 7:00) in `TIMEZONE` |
 | `/dm reset-action` | DMs | Undo a player's action: a gather takes the item back, a running craft refunds the ingredients |
 | `/dm finish-craft` | DMs | Finish a player's running craft now (testing, or story reasons) |
 | `/dm give` / `/dm take` | DMs | Give or take items or gold, e.g. session loot. Gold amounts: `3 gp 5 sp`, `250 cp`, or `3` for 3 gp |
+| `/dm project add / edit / cost / remove` | DMs | Create projects and set their costs (`cost` with amount `0` removes a cost line) |
+| `/dm project approve / cancel / finish` | DMs | Skip a vote, stop a vote/approval/build (a build refunds the hub), or finish a build now |
 
 DMs are members with the role named in `DM_ROLE_NAME` (default `DM`), or server admins.
+
+Command answers are always private: they appear in the chat where the command was used, and only that person sees them. Public messages go to the channel in `ANNOUNCEMENTS_CHANNEL_ID`: polls, approved, funded, built and cancelled projects, and the DM ping for a secret discovery. While that setting is empty (testing), they go to the chat where the command was used.
+
+## Hub projects
+
+1. A player with at least one character runs `/propose`. The bot posts a Discord poll that lasts 48 hours.
+2. Only registered players with a character count. The project is approved as soon as the "Yes" votes reach half of those players, rounded up (`VOTE_FRACTION`, default `0.5`), and the poll closes early. If the poll ends without enough votes, the project can be proposed again.
+3. An approved project goes into the queue. When the fund has everything it needs and nothing else is under construction, it's paid from the fund and construction starts, right after the `/contribute` that completes it.
+4. Limits (`LIMITS` in `src/game/projects.js`): at most **2 polls** open, **1 project in the queue** and **1 under construction**. While the queue spot is taken, nothing new can be proposed or approved. If two polls pass, only the first gets the spot, and the other can be proposed again later.
+5. If the queued project is taking too long to fund, players can `/vote-cancel` it with the same voting rules. That poll counts toward the 2-poll limit. Once a project is paid for and under construction, only a DM can cancel it (`/dm project cancel`, which refunds the hub).
+6. Construction takes the project's build days. It finishes at the daily reset hour, and the bot announces it.
+
+The bot checks polls, funds and builds once a minute. A building's level 2 can only be proposed once level 1 is built.
+
+The starting list is in `db/data/projects.tsv` (made-up test projects for now). Edit it in a spreadsheet, then run `npm run load-projects` to add the new rows to an existing database. Projects already in the database are skipped, so changes made with `/dm project` are never overwritten.
 
 ## Database updates
 
@@ -44,10 +64,12 @@ New tables or columns go in `src/db/migrations.js`, never by editing `db/schema.
 
 ```
 db/schema.sql         the tables
-db/data/*.tsv         items, the d100 forage/mining tables and recipes (open in any spreadsheet)
+db/data/*.tsv         items, the d100 forage/mining tables, recipes and hub projects (open in any spreadsheet)
 scripts/build-db.js   builds the database from db/
+scripts/load-projects.js  adds new rows of projects.tsv to an existing database
 scripts/deploy-commands.js
 src/index.js          starts the bot
+src/projectWatch.js   the once-a-minute check of polls, funds and builds
 src/commands/         one file per slash command: reads input, calls src/game, replies. No rules here.
 src/game/             all game rules (one action a day, crafting, the hub...)
 src/db/               database connection
