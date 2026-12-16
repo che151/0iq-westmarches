@@ -16,7 +16,7 @@ const PAGE = 8;
 const dayText = (d) => `${d} day${d === 1 ? '' : 's'}`;
 
 // Each recipe on one line, with its ingredients indented below it. Missing ones are marked ✗.
-function recipeTable(recipes, showMarks) {
+export function recipeTable(recipes, showMarks) {
   const name = (r) => (r.name.length > 26 ? `${r.name.slice(0, 25)}…` : r.name);
   const width = Math.max(6, ...recipes.map((r) => name(r).length));
   const lines = [];

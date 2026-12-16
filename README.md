@@ -27,7 +27,7 @@ Needs Node.js 22.13 or newer (any later version, including 26, works). The datab
 | `/inventory [search]` | Players | Your items and gold; search by type (`gem`, `ores`, `herb`...) or name |
 | `/gather forage` / `/gather mining` | Players | Use today's action: roll d100 on the table and get that item. A 100 pings the DMs for a secret discovery |
 | `/recipes [search] [craftable]` | Players | Look up recipes by name, result, ingredient or category, with ✅/❌ for what you can make |
-| `/craft recipe` | Players | Use today's action: takes the ingredients and starts the craft. You're busy until it's done; the result arrives at the reset hour of the finish day, with a DM from the bot |
+| `/craft [recipe]` | Players | Without a recipe: pick from the recipes you have every ingredient for. Use today's action: takes the ingredients and starts the craft. You're busy until it's done; the result arrives at the reset hour of the finish day, with a DM from the bot |
 | `/contribute item amount` | Players | Give items or gold to the hub fund (`all` gives everything of that item). Free, doesn't use your action |
 | `/hub [search]` | Anyone | What's in the hub fund, and the top contributors |
 | `/projects [search] [status]` | Anyone | Hub buildings and upgrades: cost (✓ = the fund has enough), status, what has to be built first |
@@ -53,7 +53,7 @@ Needs Node.js 22.13 or newer (any later version, including 26, works). The datab
 
 **The panel:** run `/dm panel` in a channel made for the bot. It posts a welcome card with buttons (👋 Join, 🎲 Actions, 👤 PCs, 🎒 Inventory, 📜 Recipes, 🏦 Hub, 🏛️ Projects, ❓ Help; contributing is under 🏦 Hub) and pins it if it has the Pin Messages permission. Players can do everything from there without learning a single command. Each button opens a private screen for whoever pressed it. The panel keeps working forever, even after the bot restarts.
 
-Most answers are cards with buttons: page arrows, a 🔍 search form, type and status filters, and shortcuts between screens (e.g. 🎒 Inventory under a gathering result, 🏛️ Projects under the hub fund). `/craft` and the 🔨 button in `/recipes` ask for confirmation before using your action. `/status` has Forage / Mine buttons when your action is free.
+Most answers are cards with buttons: page arrows, a 🔍 search form, type and status filters, and shortcuts between screens (e.g. 🎒 Inventory under a gathering result, 🏛️ Projects under the hub fund). `/craft` and the 🔨 button in `/recipes` ask for confirmation before using your action. `/status` has Forage / Mine / Craft buttons when your action is free.
 
 Command answers are always private: they appear in the chat where the command was used, and only that person sees them. Public messages go to the channel in `ANNOUNCEMENTS_CHANNEL_ID`: polls, approved, funded, built and cancelled projects, and the DM ping for a secret discovery. While that setting is empty (testing), they go to the chat where the command was used.
 

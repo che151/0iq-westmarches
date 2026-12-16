@@ -12,7 +12,7 @@ const PLAYER = [
   ]],
   ['Your daily action (resets at {reset})', [
     ['/gather', 'forage or mine: roll a d100 and keep what you find'],
-    ['/craft', 'start a recipe; you are busy until it is finished'],
+    ['/craft', 'pick from what you can make and start it; you are busy until it is finished'],
     ['/status', 'is your action free, and when is the next one'],
   ]],
   ['Your stuff', [
