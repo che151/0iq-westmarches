@@ -8,8 +8,14 @@ export const data = new SlashCommandBuilder()
   .setDescription('Ask the players to vote on cancelling the queued project (not one under construction)')
   .addStringOption((o) => o.setName('project').setDescription('Which project').setRequired(true).setAutocomplete(true));
 
-export async function execute(interaction, { db, config, announce }) {
-  const { project } = checkCancelProposal(db, interaction.user.id, interaction.options.getString('project'));
+export async function execute(interaction, ctx) {
+  const { project, message } = await proposeCancel(interaction, ctx, interaction.options.getString('project'));
+  await interaction.reply(`🗳️ The vote to cancel **${project.name}** is up: ${message.url}`);
+}
+
+// Posts the poll. Used by /vote-cancel and by the button in /projects.
+export async function proposeCancel(interaction, { db, config, announce }, projectName) {
+  const { project } = checkCancelProposal(db, interaction.user.id, projectName);
   const needed = votesNeeded(eligibleVoterIds(db).size, config.voteFraction);
   const content = [
     `🗳️ ${interaction.user} asks to cancel **${project.name}**, which is waiting in the queue.`,
@@ -29,7 +35,7 @@ export async function execute(interaction, { db, config, announce }) {
   startCancelVote(db, project.id, {
     channelId: message.channelId, messageId: message.id, endsAt: new Date(Date.now() + POLL_HOURS * 3600 * 1000),
   });
-  await interaction.reply(`🗳️ The vote to cancel **${project.name}** is up: ${message.url}`);
+  return { project, message };
 }
 
 // Only the queued project can be cancelled by vote.

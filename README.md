@@ -37,10 +37,13 @@ Needs Node.js 22.13 or newer (any later version, including 26, works). The datab
 | `/dm reset-action` | DMs | Undo a player's action: a gather takes the item back, a running craft refunds the ingredients |
 | `/dm finish-craft` | DMs | Finish a player's running craft now (testing, or story reasons) |
 | `/dm give` / `/dm take` | DMs | Give or take items or gold, e.g. session loot. Gold amounts: `3 gp 5 sp`, `250 cp`, or `3` for 3 gp |
-| `/dm project add / edit / cost / remove` | DMs | Create projects and set their costs (`cost` with amount `0` removes a cost line) |
+| `/dm project form [project]` | DMs | A pop-up form to create a project, or edit one, with all its fields and costs (`50 gp; 10 Granite; 5 Iron Ingot`) |
+| `/dm project add / edit / cost / remove` | DMs | The same, one field at a time (`cost` with amount `0` removes a cost line) |
 | `/dm project approve / cancel / finish` | DMs | Skip a vote, stop a vote/approval/build (a build refunds the hub), or finish a build now |
 
 DMs are members with the role named in `DM_ROLE_NAME` (default `DM`), or server admins.
+
+Most answers are cards with buttons: page arrows, a 🔍 search form, type and status filters, and shortcuts between screens (e.g. 🎒 Inventory under a gathering result, 🏛️ Projects under the hub fund). `/craft` and the 🔨 button in `/recipes` ask for confirmation before using your action. `/status` has Forage / Mine buttons when your action is free.
 
 Command answers are always private: they appear in the chat where the command was used, and only that person sees them. Public messages go to the channel in `ANNOUNCEMENTS_CHANNEL_ID`: polls, approved, funded, built and cancelled projects, and the DM ping for a secret discovery. While that setting is empty (testing), they go to the chat where the command was used.
 
@@ -116,6 +119,8 @@ scripts/deploy-commands.js
 src/index.js          starts the bot
 src/projectWatch.js   the once-a-minute check of polls, funds and builds
 src/commands/         one file per slash command: reads input, calls src/game, replies. No rules here.
+                      Each also handles its own buttons/forms (handleWidget), by customId "<command>:<action>:..."
+src/ui/kit.js         cards, tables, buttons and page helpers for the replies
 src/game/             all game rules (one action a day, crafting, the hub...)
 src/db/               database connection
 test/                 tests against a temporary database

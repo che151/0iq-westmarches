@@ -15,7 +15,7 @@ export function gather(db, discordId, source, { now = new Date(), timezone, rese
     assertCanAct(status);
     const n = roll();
     const entry = db.prepare(`
-      SELECT g.roll, i.id, i.name, i.rarity, i.category FROM gather_rolls g
+      SELECT g.roll, i.id, i.name, i.rarity, i.category, i.description FROM gather_rolls g
       LEFT JOIN items i ON i.id = g.item_id WHERE g.source = ? AND g.roll = ?`).get(source, n);
     if (!entry) throw new Error(`No ${source} table entry for roll ${n}`);
     const qty = entry.id ? 1 : 0;
@@ -24,7 +24,8 @@ export function gather(db, discordId, source, { now = new Date(), timezone, rese
     if (entry.id) addItem(db, status.player.id, entry.id, qty);
     return {
       player: status.player, source, roll: n, qty, resetAt: status.resetAt,
-      item: entry.id ? { id: entry.id, name: entry.name, rarity: entry.rarity, category: entry.category } : null,
+      item: entry.id ? { id: entry.id, name: entry.name, rarity: entry.rarity, category: entry.category,
+        description: entry.description } : null,
       secret: !entry.id,
     };
   });

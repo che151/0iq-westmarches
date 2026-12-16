@@ -1,7 +1,9 @@
-import { SlashCommandBuilder } from 'discord.js';
+import { SlashCommandBuilder, StringSelectMenuBuilder } from 'discord.js';
 import { getPlayer } from '../game/players.js';
-import { findRecipes } from '../game/crafting.js';
-import { PRIVATE, fitMessage } from './util.js';
+import { findRecipes, getRecipe } from '../game/crafting.js';
+import { getQty } from '../game/inventory.js';
+import { ButtonStyle, button, card, cid, COLORS, line, open, paginate, parseCid, row, table, text, view } from '../ui/kit.js';
+import { searchModal } from './inventory.js';
 
 export const data = new SlashCommandBuilder()
   .setName('recipes')
@@ -10,30 +12,89 @@ export const data = new SlashCommandBuilder()
     .setDescription('Recipe, result, ingredient or category (smelting, alloy, gem cutting...)'))
   .addBooleanOption((o) => o.setName('craftable').setDescription('Only show what you can make right now'));
 
+const PAGE = 12;
 const dayText = (d) => `${d} day${d === 1 ? '' : 's'}`;
 
+// state: { page, craftable, query } is carried in every button's customId
+const state = (s) => [s.page, s.craftable ? 1 : 0, s.query];
+
+export function listView(db, discordId, { page = 0, craftable = false, query = '' } = {}) {
+  const player = getPlayer(db, discordId);
+  const found = findRecipes(db, player?.id ?? null, query, { onlyCraftable: craftable });
+  const p = paginate(found, page, PAGE);
+  const s = { page: p.page, craftable, query };
+
+  let body;
+  if (!found.length) body = craftable ? "You can't craft anything right now with what you have." : `No recipes match "${query}".`;
+  else {
+    body = table(p.items.map((r) => ({ ...r, ok: r.canCraft ? '✓' : '', d: `${r.days}d` })), [
+      ...(player ? [{ key: 'ok', title: '✓' }] : []),
+      { key: 'name', title: 'Recipe', max: 26 }, { key: 'd', title: 'Time', align: 'right' }]);
+  }
+  const filters = [craftable && 'only what you can make', query && `search: "${query}"`].filter(Boolean).join(' · ');
+  const footer = found.length ? `-# Page ${p.page + 1}/${p.pages} · ${found.length} recipes${filters ? ` · ${filters}` : ''}` +
+    (player ? ' · ✓ = you have everything' : '') : null;
+
+  const pick = p.items.length ? new StringSelectMenuBuilder().setCustomId(cid('recipes', 'show', ...state(s)))
+    .setPlaceholder('See a recipe…')
+    .addOptions(p.items.map((r) => ({ label: r.name.slice(0, 100), value: String(r.id),
+      description: `${dayText(r.days)} · ${r.inputs.map((i) => `${i.qty} ${i.name}`).join(', ')}`.slice(0, 100),
+      ...(r.canCraft ? { emoji: '✅' } : {}) }))) : null;
+
+  return view(
+    card(COLORS.blue, text('## 📜 Recipes'), line(), text(body), footer && text(footer)),
+    pick && row(pick),
+    row(
+      button(cid('recipes', 'prev', p.page - 1, s.craftable ? 1 : 0, query), '◀', ButtonStyle.Secondary, p.page === 0),
+      button(cid('recipes', 'next', p.page + 1, s.craftable ? 1 : 0, query), '▶', ButtonStyle.Secondary, p.page >= p.pages - 1),
+      button(cid('recipes', 'search', ...state(s)), '🔍 Search', ButtonStyle.Primary),
+      player && button(cid('recipes', 'toggle', 0, craftable ? 0 : 1, query), craftable ? 'Show all' : 'Only what I can make'),
+      (query || craftable) && button(cid('recipes', 'clear'), '✖ Clear'),
+    ),
+  );
+}
+
+function detailView(db, discordId, recipeId, s) {
+  const player = getPlayer(db, discordId);
+  const r = getRecipe(db, recipeId);
+  const inputs = r.inputs.map((i) => ({ ...i, have: player ? getQty(db, player.id, i.id) : 0 }));
+  const canCraft = player && inputs.every((i) => i.have >= i.qty);
+  const makes = r.output_qty > 1 ? `${r.output_qty} ${r.output_name}` : r.output_name;
+  return view(
+    card(canCraft ? COLORS.green : COLORS.stone,
+      text(`## ${r.name}\nMakes **${makes}** in ${dayText(r.days)} · ${r.category.replace('_', ' ')}`),
+      line(),
+      text(table(inputs.map((i) => ({ ...i, ok: i.have >= i.qty ? '✓' : '✗' })), [
+        { key: 'name', title: 'Needs', max: 24 }, { key: 'qty', title: 'Qty', align: 'right' },
+        ...(player ? [{ key: 'have', title: 'Have', align: 'right' }, { key: 'ok', title: '' }] : [])])),
+      r.requires && text(`-# Requires: ${r.requires}`)),
+    row(
+      button(cid('recipes', 'back', ...state(s)), '◀ Back to the list'),
+      player && button(cid('craft', 'ask', r.id), '🔨 Craft this', ButtonStyle.Success, !canCraft),
+      player && open('inventory'),
+    ),
+  );
+}
+
 export async function execute(interaction, { db }) {
-  const search = interaction.options.getString('search') ?? '';
-  const onlyCraftable = interaction.options.getBoolean('craftable') ?? false;
-  const player = getPlayer(db, interaction.user.id);
-  const found = findRecipes(db, player?.id ?? null, search, { onlyCraftable });
-  if (!found.length) {
-    await interaction.reply({ content: onlyCraftable ? "You can't craft anything right now with what you have."
-      : `No recipes match "${search}".`, flags: PRIVATE });
-    return;
+  await interaction.reply(listView(db, interaction.user.id, {
+    query: interaction.options.getString('search') ?? '',
+    craftable: interaction.options.getBoolean('craftable') ?? false,
+  }));
+}
+
+export async function handleWidget(interaction, { db }) {
+  const [, action, page, craftable, query] = parseCid(interaction.customId, 5);
+  const s = { page: Number(page) || 0, craftable: craftable === '1', query };
+  const me = interaction.user.id;
+  if (action === 'open') return interaction.reply(listView(db, me));
+  if (action === 'search') {
+    return interaction.showModal(searchModal('recipes', 'Search recipes', 'Recipe, result, ingredient or category'));
   }
-  // Long lists: names only. Short lists: full detail.
-  const detailed = found.length <= 8;
-  const lines = [];
-  for (const r of found) {
-    const mark = player ? (r.canCraft ? '✅' : '❌') : '•';
-    const makes = r.output_qty > 1 ? `${r.output_qty} ${r.output_name}` : r.output_name;
-    if (!detailed) { lines.push(`${mark} **${r.name}** (${dayText(r.days)})`); continue; }
-    lines.push(`${mark} **${r.name}**: makes ${makes} in ${dayText(r.days)}`);
-    lines.push(`   Needs: ${r.inputs.map((i) => `${i.qty} ${i.name}`).join(', ')}`);
-    if (r.requires) lines.push(`   Requires: ${r.requires}`);
-    if (r.missing.length) lines.push(`   Missing: ${r.missing.map((m) => `${m.qty - m.have} ${m.name}`).join(', ')}`);
+  if (action === 'searchform') {
+    return interaction.update(listView(db, me, { query: interaction.fields.getTextInputValue('q').trim() }));
   }
-  const header = detailed ? '' : `${found.length} recipes. Search for one to see its ingredients.\n`;
-  await interaction.reply({ content: header + fitMessage(lines, 'Narrow it down with a search.'), flags: PRIVATE });
+  if (action === 'show') return interaction.update(detailView(db, me, interaction.values[0], s));
+  if (action === 'clear') return interaction.update(listView(db, me));
+  return interaction.update(listView(db, me, s)); // prev, next, toggle, back
 }

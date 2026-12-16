@@ -65,32 +65,39 @@ client.once(Events.ClientReady, (c) => {
 });
 
 client.on(Events.InteractionCreate, async (interaction) => {
-  const command = byName.get(interaction.commandName);
+  // Buttons, dropdowns and forms carry "<command>:..." in their customId.
+  const isWidget = interaction.isMessageComponent() || interaction.isModalSubmit();
+  const name = isWidget ? interaction.customId.split(':')[0] : interaction.commandName;
+  const command = byName.get(name);
   if (!command) return;
 
   if (interaction.isAutocomplete()) {
     try { await command.autocomplete?.(interaction, ctx); } catch (err) { console.error(err); }
     return;
   }
-  if (!interaction.isChatInputCommand()) return;
+  if (!interaction.isChatInputCommand() && !isWidget) return;
 
   // Command answers are always private: only the person who used the command sees them.
   // Public messages go through `announce` instead.
   const reply = interaction.reply.bind(interaction);
-  interaction.reply = (r) => reply({ ...(typeof r === 'string' ? { content: r } : r), flags: MessageFlags.Ephemeral });
+  interaction.reply = (r) => {
+    const opts = typeof r === 'string' ? { content: r } : r;
+    return reply({ ...opts, flags: (opts.flags ?? 0) | MessageFlags.Ephemeral });
+  };
 
   try {
-    await command.execute(interaction, ctx);
+    if (isWidget) await command.handleWidget(interaction, ctx);
+    else await command.execute(interaction, ctx);
   } catch (err) {
     // GameErrors are normal "you can't do that" answers; anything else is a bug.
     const isGame = err instanceof GameError;
-    if (!isGame) console.error(`/${interaction.commandName} failed:`, err);
-    const reply = {
+    if (!isGame) console.error(`${isWidget ? interaction.customId : `/${name}`} failed:`, err);
+    const answer = {
       content: isGame ? err.message : 'Something went wrong on my side. Please tell a DM.',
       flags: MessageFlags.Ephemeral,
     };
-    if (interaction.replied || interaction.deferred) await interaction.followUp(reply);
-    else await interaction.reply(reply);
+    if (interaction.replied || interaction.deferred) await interaction.followUp(answer).catch(() => {});
+    else await reply(answer).catch(() => {});
   }
 });
 

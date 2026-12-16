@@ -1,5 +1,7 @@
 import { SlashCommandBuilder } from 'discord.js';
-import { gather } from '../game/gather.js';
+import { gather, SOURCES } from '../game/gather.js';
+import { getQty } from '../game/inventory.js';
+import { card, COLORS, open, row, text, view } from '../ui/kit.js';
 
 
 export const data = new SlashCommandBuilder()
@@ -9,29 +11,44 @@ export const data = new SlashCommandBuilder()
     .addChoices({ name: '🌿 Forage (herbs, plants, monster leftovers)', value: 'forage' },
       { name: '⛏️ Mining (stone, ores, gems, crystals)', value: 'mining' }));
 
+const RARITY_COLOR = { common: 0x99aab5, uncommon: 0x3ba55d, rare: 0x5865f2, 'very rare': 0x9b59b6, legendary: 0xe67e22 };
 const RARITY_ICON = { common: '⚪', uncommon: '🟢', rare: '🔵', 'very rare': '🟣', legendary: '🟠' };
 
-export async function execute(interaction, { db, config, clock, announce }) {
-  const source = interaction.options.getString('where');
+export async function execute(interaction, ctx) {
+  await interaction.reply(await gatherView(interaction, ctx, interaction.options.getString('where')));
+}
+
+// Gathers and returns the result screen. Also used by the buttons in /status.
+export async function gatherView(interaction, { db, config, clock, announce }, source) {
   const now = new Date();
   const r = gather(db, interaction.user.id, source, { now, ...clock });
-  const verb = source === 'forage' ? '🌿 went foraging' : '⛏️ went mining';
-  const next = `Next action <t:${Math.floor(r.resetAt.getTime() / 1000)}:R>.`;
+  const title = source === 'forage' ? '## 🌿 Foraging' : '## ⛏️ Mining';
+  const next = `-# Next action <t:${Math.floor(r.resetAt.getTime() / 1000)}:R>.`;
+  const shortcuts = row(open('inventory'), open('recipes'));
 
   if (r.secret) {
     const dmRole = interaction.guild?.roles.cache.find((role) => role.name === config.dmRoleName);
-    await interaction.reply(`You ${verb.slice(3)} and rolled a **100**… ✨ **Secret discovery!** ` +
-      `A DM will tell you what you found. ${next}`);
     // Let the DMs know, without saying anything about the find itself.
     await announce(interaction.channelId, {
       content: `✨ ${dmRole ?? 'DMs'}: ${interaction.user} rolled a **100** while ${source === 'forage' ? 'foraging' : 'mining'}. Secret discovery!`,
       allowedMentions: { roles: dmRole ? [dmRole.id] : [] },
     }).catch(() => {});
-    return;
+    return view(card(COLORS.gold,
+      text(`${title}
+You rolled a **100**… ✨ **Secret discovery!**
+A DM will tell you what you found.`), text(next)), shortcuts);
   }
   const icon = RARITY_ICON[r.item.rarity] ?? '';
-  await interaction.reply({
-    content: `You ${verb.slice(3)} and rolled ${r.roll}: found **${r.item.name}** ` +
-      `${icon} *(${r.item.rarity ?? 'unknown'})*. ${next}`,
-  });
+  return view(card(RARITY_COLOR[r.item.rarity] ?? COLORS.stone,
+    text(`${title}
+You rolled **${r.roll}** and found **${r.item.name}** ${icon} *(${r.item.rarity ?? 'unknown'})*` +
+      (r.item.description ? `
+*${r.item.description}*` : '') + `
+You now have **${r.qty}**.`),
+    text(next)), shortcuts);
+}
+
+export async function handleWidget(interaction, ctx) {
+  const [, action, source] = interaction.customId.split(':');
+  if (action === 'do' && SOURCES.includes(source)) await interaction.update(await gatherView(interaction, ctx, source));
 }

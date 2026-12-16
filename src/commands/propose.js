@@ -8,8 +8,14 @@ export const data = new SlashCommandBuilder()
   .setDescription('Ask the other players to vote on building a hub project')
   .addStringOption((o) => o.setName('project').setDescription('Which building or upgrade').setRequired(true).setAutocomplete(true));
 
-export async function execute(interaction, { db, config, announce }) {
-  const { player, project } = checkProposal(db, interaction.user.id, interaction.options.getString('project'));
+export async function execute(interaction, ctx) {
+  const { project, message } = await proposeProject(interaction, ctx, interaction.options.getString('project'));
+  await interaction.reply(`🗳️ Your proposal for **${project.name}** is up: ${message.url}`);
+}
+
+// Posts the poll. Used by /propose and by the Propose button in /projects.
+export async function proposeProject(interaction, { db, config, announce }, projectName) {
+  const { player, project } = checkProposal(db, interaction.user.id, projectName);
   const costs = getCosts(db, project.id);
   const needed = votesNeeded(eligibleVoterIds(db).size, config.voteFraction);
   const content = [
@@ -34,7 +40,7 @@ export async function execute(interaction, { db, config, announce }) {
     playerId: player.id, channelId: message.channelId, messageId: message.id,
     endsAt: new Date(Date.now() + POLL_HOURS * 3600 * 1000),
   });
-  await interaction.reply(`🗳️ Your proposal for **${project.name}** is up: ${message.url}`);
+  return { project, message };
 }
 
 // Only projects that can be proposed right now.

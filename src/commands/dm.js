@@ -1,9 +1,11 @@
-import { SlashCommandBuilder } from 'discord.js';
+import { ActionRowBuilder, ModalBuilder, SlashCommandBuilder, TextInputBuilder, TextInputStyle } from 'discord.js';
+import { card, cid, COLORS, line, text, view } from '../ui/kit.js';
 import { dmGive, dmTake, isCoins, searchItemNames } from '../game/inventory.js';
 import { formatCoins } from '../game/money.js';
 import { finishCraftNow, resetAction } from '../game/actions.js';
 import {
-  addProject, dmApprove, dmCancel, dmFinish, editProject, formatCost, removeProject, setCost,
+  addProject, dmApprove, dmCancel, dmFinish, editProject, findProject, formatCost, getCosts, removeProject,
+  saveProjectForm, setCost,
 } from '../game/projects.js';
 import { requireDm } from './util.js';
 import { fundProjects, tellWaiting } from '../projectWatch.js';
@@ -28,6 +30,9 @@ export const data = new SlashCommandBuilder()
     .setDescription("Undo a player's action: a gather takes the item back, a running craft refunds it")
     .addUserOption(target))
   .addSubcommandGroup((g) => g.setName('project').setDescription('Manage hub buildings and upgrades')
+    .addSubcommand((s) => s.setName('form')
+      .setDescription('Create a project, or edit one, in a form with all its fields and costs')
+      .addStringOption((o) => o.setName('project').setDescription('Leave empty to create a new one').setAutocomplete(true)))
     .addSubcommand((s) => s.setName('add').setDescription('Add a new building level or upgrade')
       .addStringOption((o) => o.setName('name').setDescription('e.g. "Forge level 3" or "Lighthouse"').setRequired(true))
       .addIntegerOption((o) => o.setName('days').setDescription('Days to build').setMinValue(1).setRequired(true))
@@ -83,6 +88,7 @@ async function projectCommand(interaction, ctx) {
   const sub = interaction.options.getSubcommand();
   const o = interaction.options;
   const name = o.getString('project');
+  if (sub === 'form') return interaction.showModal(projectForm(name ? findProject(db, name) : null, db));
   let content;
   let publicText = null;
   if (sub === 'add') {
@@ -127,6 +133,46 @@ async function projectCommand(interaction, ctx) {
   await interaction.reply({ content, allowedMentions: { parse: [] } });
   if (publicText) await announceHere(publicText);
   if (sub === 'finish' || sub === 'cancel') await fundProjects(ctx); // the builder may be free now
+}
+
+// One form for creating or editing a project, costs included.
+function projectForm(p, db) {
+  const input = (id, label, style, { value, placeholder, required = false, max = 100 } = {}) => {
+    const t = new TextInputBuilder().setCustomId(id).setLabel(label).setStyle(style).setRequired(required).setMaxLength(max);
+    if (value) t.setValue(String(value));
+    if (placeholder) t.setPlaceholder(placeholder);
+    return new ActionRowBuilder().addComponents(t);
+  };
+  const costs = p ? getCosts(db, p.id).map(formatCost).join('; ') : '';
+  return new ModalBuilder().setCustomId(cid('dm', 'projectform', p?.id ?? 'new'))
+    .setTitle(p ? `Edit ${p.name}`.slice(0, 45) : 'New hub project')
+    .addComponents(
+      input('name', 'Name', TextInputStyle.Short, { value: p?.name, placeholder: 'Forge level 3, Lighthouse…', required: true, max: 80 }),
+      input('building', 'Building and level (empty for an upgrade)', TextInputStyle.Short,
+        { value: p?.building ? `${p.building} ${p.level}` : '', placeholder: 'Forge 3', max: 60 }),
+      input('days', 'Days to build', TextInputStyle.Short, { value: p?.build_days ?? 1, required: true, max: 3 }),
+      input('description', 'Description', TextInputStyle.Paragraph, { value: p?.description, max: 500 }),
+      input('costs', 'Costs, separated by ; or new lines', TextInputStyle.Paragraph,
+        { value: costs, placeholder: '50 gp; 10 Granite; 5 Iron Ingot', max: 1000 }),
+    );
+}
+
+export async function handleWidget(interaction, { db, config }) {
+  requireDm(interaction, config);
+  const [, action, id] = interaction.customId.split(':');
+  if (action !== 'projectform') return;
+  const f = (k) => interaction.fields.getTextInputValue(k);
+  const r = saveProjectForm(db, id === 'new' ? null : Number(id), {
+    name: f('name'), buildingLevel: f('building'), days: f('days'), description: f('description'), costs: f('costs'),
+  });
+  const p = r.project;
+  await interaction.reply(view(card(COLORS.green,
+    text(`## ${id === 'new' ? '✅ Created' : '✏️ Saved'} ${p.name}
+` +
+      (p.building ? `${p.building}, level ${p.level}` : 'One-off upgrade') + ` · ${p.build_days} day${p.build_days === 1 ? '' : 's'} to build`),
+    p.description && text(`*${p.description}*`),
+    line(),
+    text(`**Cost:** ${r.costs.length ? r.costs.map(formatCost).join(' · ') : 'nothing'}`))));
 }
 
 // Close the Discord poll of a project the DM decided on.
