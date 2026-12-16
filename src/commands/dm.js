@@ -2,10 +2,14 @@ import { SlashCommandBuilder } from 'discord.js';
 import { dmGive, dmTake, isCoins, searchItemNames } from '../game/inventory.js';
 import { formatCoins } from '../game/money.js';
 import { finishCraftNow, resetAction } from '../game/actions.js';
+import {
+  addProject, dmApprove, dmCancel, dmFinish, editProject, formatCost, removeProject, setCost,
+} from '../game/projects.js';
 import { requireDm } from './util.js';
 
 const target = (o) => o.setName('player').setDescription('Which player').setRequired(true);
 const item = (o) => o.setName('item').setDescription('Item name, or "gold"').setRequired(true).setAutocomplete(true);
+const project = (o) => o.setName('project').setDescription('Which project').setRequired(true).setAutocomplete(true);
 const amount = (o) => o.setName('amount')
   .setDescription('How many. For gold: "3 gp 5 sp", "250 cp" or just "3" for 3 gp').setRequired(true);
 
@@ -21,13 +25,36 @@ export const data = new SlashCommandBuilder()
     .addUserOption(target))
   .addSubcommand((s) => s.setName('reset-action')
     .setDescription("Undo a player's action: a gather takes the item back, a running craft refunds it")
-    .addUserOption(target));
+    .addUserOption(target))
+  .addSubcommandGroup((g) => g.setName('project').setDescription('Manage hub buildings and upgrades')
+    .addSubcommand((s) => s.setName('add').setDescription('Add a new building level or upgrade')
+      .addStringOption((o) => o.setName('name').setDescription('e.g. "Forge level 3" or "Lighthouse"').setRequired(true))
+      .addIntegerOption((o) => o.setName('days').setDescription('Days to build').setMinValue(1).setRequired(true))
+      .addStringOption((o) => o.setName('description').setDescription('What it is or does'))
+      .addStringOption((o) => o.setName('building').setDescription('For a building level: the building, e.g. "Forge"'))
+      .addIntegerOption((o) => o.setName('level').setDescription('For a building level: its level').setMinValue(1)))
+    .addSubcommand((s) => s.setName('edit').setDescription("Change a project's description or build days")
+      .addStringOption(project)
+      .addStringOption((o) => o.setName('description').setDescription('New description'))
+      .addIntegerOption((o) => o.setName('days').setDescription('New days to build').setMinValue(1)))
+    .addSubcommand((s) => s.setName('cost').setDescription('Set what a project costs. Amount 0 removes that cost')
+      .addStringOption(project).addStringOption(item).addStringOption(amount))
+    .addSubcommand((s) => s.setName('remove').setDescription('Delete a project that is not voted or built')
+      .addStringOption(project))
+    .addSubcommand((s) => s.setName('approve').setDescription('Approve a project without (or before the end of) a vote')
+      .addStringOption(project))
+    .addSubcommand((s) => s.setName('cancel')
+      .setDescription('Stop a vote, approval or build. A build gives its costs back to the hub')
+      .addStringOption(project))
+    .addSubcommand((s) => s.setName('finish').setDescription('Finish a build right now')
+      .addStringOption(project)));
 
 const show = (r) => (r.item.name === 'Coins' ? formatCoins(r.qty) : `${r.qty} ${r.item.name}`);
 const showTotal = (r) => (r.item.name === 'Coins' ? formatCoins(r.total) : `${r.total} ${r.item.name}`);
 
 export async function execute(interaction, { db, config, clock }) {
   requireDm(interaction, config);
+  if (interaction.options.getSubcommandGroup() === 'project') return projectCommand(interaction, { db });
   const sub = interaction.options.getSubcommand();
   const user = interaction.options.getUser('player');
   if (sub === 'finish-craft') {
@@ -48,8 +75,59 @@ export async function execute(interaction, { db, config, clock }) {
   await interaction.reply(`${interaction.user} ${verb} ${user}. They now have ${showTotal(r)}.`);
 }
 
+async function projectCommand(interaction, { db }) {
+  const sub = interaction.options.getSubcommand();
+  const o = interaction.options;
+  const name = o.getString('project');
+  const by = `${interaction.user}`;
+  let content;
+  if (sub === 'add') {
+    const p = addProject(db, {
+      name: o.getString('name'), buildDays: o.getInteger('days'), description: o.getString('description'),
+      building: o.getString('building'), level: o.getInteger('level'),
+    });
+    content = `${by} added the project **${p.name}**. Set its costs with \`/dm project cost\`.`;
+  } else if (sub === 'edit') {
+    const p = editProject(db, name, { description: o.getString('description'), buildDays: o.getInteger('days') });
+    content = `${by} updated **${p.name}**: ${p.build_days} day${p.build_days === 1 ? '' : 's'} to build.` +
+      (p.description ? `\n> ${p.description}` : '');
+  } else if (sub === 'cost') {
+    const r = setCost(db, name, o.getString('item'), o.getString('amount'));
+    content = `${by} set the cost of **${r.project.name}** to: ${r.costs.length ? r.costs.map(formatCost).join(', ') : 'nothing'}.`;
+  } else if (sub === 'remove') {
+    content = `${by} removed the project **${removeProject(db, name).name}**.`;
+  } else if (sub === 'approve') {
+    const p = dmApprove(db, name, { channelId: interaction.channelId });
+    if (p.wasVoting) await endPoll(interaction, p);
+    content = `${by} approved **${p.name}**. It'll be paid from the hub fund as soon as there's enough.`;
+  } else if (sub === 'cancel') {
+    const r = dmCancel(db, name);
+    if (r.project.status === 'voting') await endPoll(interaction, r.project);
+    content = `${by} cancelled **${r.project.name}**. It can be proposed again.` +
+      (r.refunded.length ? ` The hub fund got back ${r.refunded.map(formatCost).join(', ')}.` : '');
+  } else if (sub === 'finish') {
+    content = `🎉 ${by} finished the construction of **${dmFinish(db, name).name}**!`;
+  }
+  await interaction.reply({ content, allowedMentions: { parse: [] } });
+}
+
+// Close the Discord poll of a project the DM decided on.
+async function endPoll(interaction, p) {
+  try {
+    const channel = await interaction.client.channels.fetch(p.poll_channel_id);
+    const message = await channel.messages.fetch(p.poll_message_id);
+    await message.poll?.end();
+  } catch { /* already over or deleted */ }
+}
+
 export async function autocomplete(interaction, { db }) {
-  const typed = interaction.options.getFocused();
+  const focused = interaction.options.getFocused(true);
+  if (focused.name === 'project') {
+    const rows = db.prepare('SELECT name FROM hub_projects WHERE name LIKE ? ORDER BY name LIMIT 25')
+      .all(`%${focused.value.trim()}%`);
+    return interaction.respond(rows.map((r) => ({ name: r.name, value: r.name })));
+  }
+  const typed = focused.value;
   const names = isCoins(typed) ? ['Coins'] : searchItemNames(db, typed);
   await interaction.respond(names.map((n) => ({ name: n === 'Coins' ? 'Coins (gold)' : n, value: n })));
 }

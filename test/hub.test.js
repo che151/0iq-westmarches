@@ -9,6 +9,7 @@ import { registerPlayer } from '../src/game/players.js';
 import { dmGive, getInventory } from '../src/game/inventory.js';
 import { contribute, getHub, topContributors } from '../src/game/hub.js';
 import { openDb } from '../src/db/index.js';
+import { migrations } from '../src/db/migrations.js';
 
 function setup(t) {
   const db = freshDb(t);
@@ -58,7 +59,8 @@ test('an older database is upgraded automatically on startup', (t) => {
   old.exec(fs.readFileSync(new URL('../db/schema.sql', import.meta.url), 'utf8')); // version 0, no contributions table
   old.close();
   const db = openDb(file);
-  assert.equal(db.prepare('PRAGMA user_version').get().user_version, 1);
+  assert.equal(db.prepare('PRAGMA user_version').get().user_version, migrations.at(-1).version);
   assert.ok(db.prepare("SELECT name FROM sqlite_master WHERE name = 'contributions'").get());
+  assert.ok(db.prepare('SELECT poll_ends_at, approved_at, poll_channel_id FROM hub_projects').all());
   db.close();
 });

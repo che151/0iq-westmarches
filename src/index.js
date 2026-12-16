@@ -4,6 +4,7 @@ import { openDb } from './db/index.js';
 import { commands } from './commands/index.js';
 import { GameError } from './game/errors.js';
 import { deliverCrafts } from './game/actions.js';
+import { projectTick } from './projectWatch.js';
 
 requireConfig('token');
 const db = openDb(config.dbPath);
@@ -11,8 +12,16 @@ const byName = new Map(commands.map((c) => [c.data.name, c]));
 
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 
-// Every minute: deliver crafts whose day has come, and tell their owners by DM.
+// Every minute: deliver crafts whose day has come (and tell their owners by DM),
+// count project polls, pay for approved projects and finish builds.
+let ticking = false;
 async function deliveryTick() {
+  if (ticking) return; // the last one is still running
+  ticking = true;
+  try { await tick(); } finally { ticking = false; }
+}
+
+async function tick() {
   try {
     for (const d of deliverCrafts(db, { now: new Date(), ...clock })) {
       const user = await client.users.fetch(d.discord_id).catch(() => null);
@@ -21,6 +30,11 @@ async function deliveryTick() {
     }
   } catch (err) {
     console.error('Craft delivery failed:', err);
+  }
+  try {
+    await projectTick(client, db, config, clock);
+  } catch (err) {
+    console.error('Project check failed:', err);
   }
 }
 

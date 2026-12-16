@@ -7,11 +7,12 @@ import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { transaction } from '../src/db/index.js';
 import { migrate } from '../src/db/migrations.js';
+import { loadProjects } from '../src/game/projects.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATA = path.join(ROOT, 'db', 'data');
 
-function readTsv(name) {
+export function readTsv(name) {
   const lines = fs.readFileSync(path.join(DATA, name), 'utf8').split(/\r?\n/).filter((l) => l.trim());
   const header = lines.shift().split('\t');
   return lines.map((line) => {
@@ -77,11 +78,14 @@ export function buildDb(outPath) {
         }
       }
       if (missing.length) throw new Error(`Recipe inputs that match no item:\n  ${missing.join('\n  ')}`);
+
+      loadProjects(db, readTsv('projects.tsv'));
     });
 
     const count = (t) => db.prepare(`SELECT count(*) AS n FROM ${t}`).get().n;
     return { items: count('items'), gather_rolls: count('gather_rolls'),
-      recipes: count('recipes'), recipe_inputs: count('recipe_inputs') };
+      recipes: count('recipes'), recipe_inputs: count('recipe_inputs'),
+      hub_projects: count('hub_projects'), project_costs: count('project_costs') };
   } catch (err) {
     db.close();
     fs.rmSync(outPath, { force: true });
