@@ -103,3 +103,12 @@ test('every screen builds valid Discord components', (t) => {
   assert.doesNotMatch(JSON.stringify(json(statusView(db, '1', clock))), /gather:do/);
   assert.ok(JSON.stringify(json(inventoryView(db, '1'))).includes('Iron Ore'));
 });
+
+test('help fits in one card even with every section', async () => {
+  const { helpView } = await import('../src/commands/help.js');
+  const v = helpView({ dm: true, admin: true });
+  const chars = JSON.stringify(v.components.map((c) => c.toJSON())).match(/"content":"(?:[^"\\]|\\.)*"/g)
+    .reduce((n, s) => n + s.length, 0);
+  assert.ok(chars < 4000, `help is ${chars} characters`);
+  assert.ok(!JSON.stringify(helpView({}).components.map((c) => c.toJSON())).includes('DM tools'));
+});

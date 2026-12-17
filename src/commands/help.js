@@ -1,5 +1,6 @@
 import { SlashCommandBuilder } from 'discord.js';
 import { isAdmin, isDm } from './util.js';
+import { card, COLORS, line, text, view } from '../ui/kit.js';
 
 export const data = new SlashCommandBuilder()
   .setName('help')
@@ -48,22 +49,27 @@ const ADMIN = [
   ['/admin sql', 'run SQL on the database (changes ask for confirmation and make a backup first)'],
 ];
 
-function helpText(interaction, config) {
-  const reset = `${String(config.resetHour ?? 7).padStart(2, '0')}:00`;
-  const lines = ['**West Marches bot**: one downtime action a day, your own inventory, and a shared hub you build together.',
-    'Everything below also works from the buttons on the bot\'s panel.'];
-  for (const [title, cmds] of PLAYER) {
-    lines.push('', `**${title.replace('{reset}', reset)}**`, ...cmds.map(([c, d]) => `\`${c}\` ${d}`));
-  }
-  if (isDm(interaction, config)) lines.push('', '**DM tools**', ...DM.map(([c, d]) => `\`${c}\` ${d}`));
-  if (isAdmin(interaction, config)) lines.push('', '**Admin tools**', ...ADMIN.map(([c, d]) => `\`${c}\` ${d}`));
-  return lines.join('\n');
+// A card instead of plain text: plain messages max out at 2000 characters, a card holds 4000.
+export function helpView({ dm = false, admin = false, resetHour = 7 } = {}) {
+  const reset = `${String(resetHour).padStart(2, '0')}:00`;
+  const list = (cmds) => cmds.map(([c, d]) => `\`${c}\` ${d}`).join('\n');
+  const player = PLAYER.map(([title, cmds]) => `**${title.replace('{reset}', reset)}**\n${list(cmds)}`).join('\n\n');
+  return view(card(COLORS.blue,
+    text('## ❓ Help\n**West Marches bot**: one downtime action a day, your own inventory, and a shared hub you build together.\n' +
+      "-# Everything below also works from the buttons on the bot's panel."),
+    line(),
+    text(player),
+    dm && line(), dm && text(`**🛡️ DM tools**\n${list(DM)}`),
+    admin && line(), admin && text(`**👑 Admin tools**\n${list(ADMIN)}`)));
 }
 
+const helpFor = (interaction, config) => helpView({
+  dm: isDm(interaction, config), admin: isAdmin(interaction, config), resetHour: config.resetHour ?? 7 });
+
 export async function execute(interaction, { config }) {
-  await interaction.reply(helpText(interaction, config));
+  await interaction.reply(helpFor(interaction, config));
 }
 
 export async function handleWidget(interaction, { config }) {
-  await interaction.reply(helpText(interaction, config));
+  await interaction.reply(helpFor(interaction, config));
 }
