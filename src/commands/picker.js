@@ -1,0 +1,276 @@
+// One item picker for every "move items" screen: search or browse by type, pick up to 5 items at a time,
+// say how many, build a list, then do it all at once. Discord forms can't suggest anything while you type,
+// so the picking happens in dropdowns.
+//
+// Modes:
+//   give       DM → a player          (any item from the catalog)
+//   take       a player → nowhere     (from that player's inventory)
+//   hubadd     admin → the hub fund   (any item)
+//   hubtake    the hub fund → nowhere (from the fund)
+//   contribute a player → the hub fund (from their own inventory; free, no action used)
+import {
+  ActionRowBuilder, ModalBuilder, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle,
+} from 'discord.js';
+import { ButtonStyle, button, card, cid, COLORS, line, open, paginate, row, table, text, view } from '../ui/kit.js';
+import { GameError } from '../game/errors.js';
+import { addItem, removeItem } from '../game/inventory.js';
+import { addToHub, removeFromHub } from '../game/hub.js';
+import { formatCoins, parseCoins } from '../game/money.js';
+import { requirePlayer } from '../game/players.js';
+import { logAction, showQty } from '../game/staff.js';
+import { transaction } from '../db/index.js';
+import { isAdmin, requireAdmin, requireDm } from './util.js';
+import { fundProjects } from '../projectWatch.js';
+
+const PAGE = 25; // a dropdown holds 25 options
+const PICK = 5; // a form holds 5 fields: one "how many" per picked item
+
+const MODES = {
+  give: { ns: 'dm', role: 'dm', source: 'catalog', color: COLORS.green, verb: '🎁 Give',
+    title: (d) => `🎁 Give to <@${d}>` },
+  take: { ns: 'dm', role: 'dm', source: 'player', color: COLORS.red, verb: '➖ Take',
+    title: (d) => `➖ Take from <@${d}>` },
+  hubadd: { ns: 'dm', role: 'admin', source: 'catalog', color: COLORS.green, verb: '➕ Add',
+    title: () => '➕ Add to the hub fund' },
+  hubtake: { ns: 'dm', role: 'admin', source: 'hub', color: COLORS.red, verb: '➖ Take',
+    title: () => '➖ Take from the hub fund' },
+  contribute: { ns: 'contribute', role: null, source: 'player', color: COLORS.gold, verb: '🤝 Contribute',
+    title: () => '🤝 Contribute to the hub fund' },
+};
+
+// The list being built, per person and screen. Kept in memory: a restart just empties it.
+const lists = new Map();
+function state(userId, mode, dest) {
+  const k = `${userId}|${mode}|${dest}`;
+  let s = lists.get(k);
+  if (!s || s.expires < Date.now()) {
+    s = { items: new Map(), search: '', category: '', page: 0 };
+    lists.set(k, s);
+  }
+  s.expires = Date.now() + 60 * 60 * 1000;
+  return s;
+}
+
+const itemById = (db, id) => db.prepare('SELECT * FROM items WHERE id = ?').get(Number(id));
+const coinsItem = (db) => db.prepare("SELECT * FROM items WHERE name = 'Coins'").get();
+
+// Everything that can be picked from, with how many there are (null = unlimited).
+function sourceRows(db, mode, dest) {
+  const src = MODES[mode].source;
+  if (src === 'catalog') return db.prepare('SELECT id, name, category, NULL AS have FROM items ORDER BY name').all();
+  if (src === 'hub') {
+    return db.prepare(`SELECT i.id, i.name, i.category, h.qty AS have FROM hub_inventory h JOIN items i ON i.id = h.item_id
+      WHERE h.qty > 0 ORDER BY i.name`).all();
+  }
+  const player = requirePlayer(db, dest, mode === 'contribute' ? 'You' : 'That player');
+  return db.prepare(`SELECT i.id, i.name, i.category, pi.qty AS have FROM player_inventory pi JOIN items i ON i.id = pi.item_id
+    WHERE pi.player_id = ? AND pi.qty > 0 ORDER BY i.name`).all(player.id);
+}
+
+const qtyText = (row, qty) => (row.name === 'Coins' ? formatCoins(qty) : String(qty));
+const id = (mode, dest, action, extra) => cid(MODES[mode].ns, 'pk', action, mode, dest, extra);
+
+export function pickerView(db, userId, mode, dest, notice = null) {
+  const m = MODES[mode];
+  const s = state(userId, mode, dest);
+  const rows = sourceRows(db, mode, dest);
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const gold = rows.find((r) => r.name === 'Coins');
+  const goods = rows.filter((r) => r.name !== 'Coins');
+  const q = s.search.trim().toLowerCase();
+  const found = goods.filter((r) => (!s.category || r.category === s.category)
+    && (!q || r.name.toLowerCase().includes(q) || r.category.toLowerCase().includes(q)));
+  const p = paginate(found, s.page, PAGE);
+  const categories = [...new Set(goods.map((r) => r.category))].sort();
+  const list = [...s.items].map(([itemId, qty]) => ({ item: byId.get(itemId) ?? itemById(db, itemId), qty })).filter((x) => x.item);
+  const filters = [s.category && `type: ${s.category}`, s.search && `search: "${s.search}"`].filter(Boolean).join(' · ');
+  const limited = m.source !== 'catalog';
+
+  const intro = list.length ? `**The list:**\n${list.map((x) => `• ${showQty(x.item, x.qty)}`).join('\n')}`
+    : rows.length ? `*Nothing picked yet.* ${categories.length > 1 ? 'Search or browse by type, then pick' : 'Pick'} ` +
+        `up to ${PICK} items at a time and say how many${limited ? ' (or "all")' : ''}.`
+      : mode === 'contribute' ? "You have nothing to give yet." : 'There is nothing to take.';
+
+  return view(
+    card(m.color,
+      text(`## ${m.title(dest)}` + (notice ? `\n${notice}` : '') +
+        (mode === 'contribute' ? '\n-# Free: it doesn\'t use your daily action.' : '')),
+      text(intro),
+      p.items.length && line(),
+      // the same items as in the dropdown below, readable at a glance
+      p.items.length && text(table(p.items.map((r) => ({ name: r.name, have: r.have, type: r.category })), [
+        { key: 'name', title: 'Item', max: 26 },
+        ...(limited ? [{ key: 'have', title: 'Qty', align: 'right' }] : []),
+        { key: 'type', title: 'Type', max: 14 }])),
+      rows.length && text(`-# ${found.length} item${found.length === 1 ? '' : 's'}${filters ? ` · ${filters}` : ''}` +
+        (p.pages > 1 ? ` · page ${p.page + 1}/${p.pages}` : '') +
+        (gold && limited ? ` · gold: ${formatCoins(gold.have)}` : ''))),
+    found.length && row(new StringSelectMenuBuilder().setCustomId(id(mode, dest, 'pick'))
+      .setPlaceholder(`Pick up to ${PICK} items…`).setMinValues(1).setMaxValues(Math.min(PICK, p.items.length))
+      .addOptions(p.items.map((r) => ({ label: r.name.slice(0, 100), value: String(r.id),
+        description: (r.have != null ? `${r.have} · ${r.category}` : r.category).slice(0, 100) })))),
+    categories.length > 1 && row(new StringSelectMenuBuilder().setCustomId(id(mode, dest, 'type')).setPlaceholder('Browse by type…')
+      .addOptions([{ label: 'All types', value: '*', default: !s.category },
+        ...categories.slice(0, 24).map((c) => ({ label: c, value: c, default: c === s.category }))])),
+    rows.length && row(
+      goods.length && button(id(mode, dest, 'search'), '🔍 Search', ButtonStyle.Primary),
+      (s.search || s.category) && button(id(mode, dest, 'clear'), '✖ Clear search'),
+      p.pages > 1 && button(id(mode, dest, 'page', p.page - 1), '◀', ButtonStyle.Secondary, p.page === 0),
+      p.pages > 1 && button(id(mode, dest, 'page', p.page + 1), '▶', ButtonStyle.Secondary, p.page >= p.pages - 1),
+      (m.source === 'catalog' || gold) && button(id(mode, dest, 'gold'), '💰 Gold'),
+    ),
+    list.length && row(new StringSelectMenuBuilder().setCustomId(id(mode, dest, 'remove'))
+      .setPlaceholder('Take something off the list…')
+      .addOptions(list.slice(0, 25).map((x) => ({ label: showQty(x.item, x.qty).slice(0, 100), value: String(x.item.id) })))),
+    row(
+      button(id(mode, dest, 'go'), `${m.verb}${list.length ? ` (${list.length})` : ''}`, ButtonStyle.Success, !list.length),
+      list.length && button(id(mode, dest, 'empty'), '🗑️ Empty the list'),
+      mode === 'contribute' ? [open('hub'), open('projects')]
+        : button(mode.startsWith('hub') ? cid('admin', 'hub') : cid('dm', 'card', dest), '◀ Back'),
+    ),
+  );
+}
+
+function input(key, label, { value = '', placeholder = '', max = 40 } = {}) {
+  const t = new TextInputBuilder().setCustomId(key).setLabel(label.slice(0, 45)).setStyle(TextInputStyle.Short)
+    .setRequired(true).setMaxLength(max);
+  if (value) t.setValue(value);
+  if (placeholder) t.setPlaceholder(placeholder);
+  return new ActionRowBuilder().addComponents(t);
+}
+
+// "5", or "all" when there's a limit; gold also takes "3 gp 5 sp".
+function readQty(text, row) {
+  const t = String(text).trim().toLowerCase();
+  if (t === 'all' && row.have != null) return row.have;
+  if (row.name === 'Coins') return parseCoins(t);
+  const n = Number(t);
+  if (!Number.isInteger(n) || n <= 0) {
+    throw new GameError(`"${text}" for ${row.name}: write a whole number above 0${row.have != null ? ', or "all"' : ''}.`);
+  }
+  return n;
+}
+
+function addToList(s, row, qty) {
+  const total = (s.items.get(row.id) ?? 0) + qty;
+  if (row.have != null && total > row.have) {
+    throw new GameError(`There ${row.have === 1 ? 'is' : 'are'} only ${qtyText(row, row.have)}` +
+      `${row.name === 'Coins' ? '' : ` ${row.name}`} (${qtyText(row, total)} on the list).`);
+  }
+  s.items.set(row.id, total);
+}
+
+// Moves everything on the list. Returns the lines for the message.
+function commit(db, userId, mode, dest, s) {
+  return transaction(db, () => {
+    const player = ['give', 'take'].includes(mode) ? requirePlayer(db, dest, 'That player')
+      : mode === 'contribute' ? requirePlayer(db, userId) : null;
+    return [...s.items].map(([itemId, qty]) => {
+      const item = itemById(db, itemId);
+      if (mode === 'give') addItem(db, player.id, item.id, qty);
+      else if (mode === 'take') removeItem(db, player.id, item.id, qty);
+      else if (mode === 'hubadd') addToHub(db, item.id, qty);
+      else if (mode === 'hubtake') removeFromHub(db, item.id, qty);
+      else {
+        removeItem(db, player.id, item.id, qty);
+        addToHub(db, item.id, qty);
+        db.prepare('INSERT INTO contributions (player_id, item_id, qty) VALUES (?, ?, ?)').run(player.id, item.id, qty);
+      }
+      return showQty(item, qty);
+    });
+  });
+}
+
+export async function pickerWidget(interaction, ctx) {
+  const { db, config, clock } = ctx;
+  // customId: <ns>:pk:<action>:<mode>:<dest>:<extra>
+  const [, , action, mode, rawDest, extra] = interaction.customId.split(':');
+  const m = MODES[mode];
+  if (!m) return;
+  if (m.role === 'dm') requireDm(interaction, config);
+  if (m.role === 'admin') requireAdmin(interaction, config);
+  const me = interaction.user.id;
+  const dest = mode === 'contribute' ? me : rawDest; // players only ever contribute their own things
+  const s = state(me, mode, dest);
+  const show = (notice) => interaction.update(pickerView(db, me, mode, dest, notice));
+  const f = (k) => interaction.fields.getTextInputValue(k);
+  const rowOf = (itemId) => sourceRows(db, mode, dest).find((r) => r.id === Number(itemId))
+    ?? (m.source === 'catalog' ? itemById(db, itemId) : null);
+
+  switch (action) {
+    case 'open': return show();
+    case 'pick': {
+      const picked = interaction.values.map(rowOf).filter(Boolean);
+      return interaction.showModal(new ModalBuilder().setCustomId(id(mode, dest, 'qty', picked.map((r) => r.id).join(',')))
+        .setTitle('How many?').addComponents(picked.map((r) => input(`q${r.id}`,
+          r.have != null ? `${r.name} (there are ${r.have})` : r.name,
+          { value: r.have != null ? '' : '1', placeholder: r.have != null ? 'A number, or all' : '', max: 8 }))));
+    }
+    case 'qty': {
+      const ids = String(extra).split(',').filter(Boolean);
+      for (const itemId of ids) {
+        const r = rowOf(itemId);
+        if (!r) throw new GameError('One of those items is no longer there.');
+        addToList(s, { ...r, have: r.have ?? null }, readQty(f(`q${itemId}`), { ...r, have: r.have ?? null }));
+      }
+      return show(`Added ${ids.length} item${ids.length === 1 ? '' : 's'} to the list.`);
+    }
+    case 'type':
+      Object.assign(s, { category: interaction.values[0] === '*' ? '' : interaction.values[0], search: '', page: 0 });
+      return show();
+    case 'search':
+      return interaction.showModal(new ModalBuilder().setCustomId(id(mode, dest, 'searchform')).setTitle('Search items')
+        .addComponents(input('q', 'Part of the name, or a type', { value: s.search, placeholder: 'iron, gem, herb…', max: 50 })));
+    case 'searchform':
+      Object.assign(s, { search: f('q').trim(), category: '', page: 0 });
+      return show();
+    case 'clear':
+      Object.assign(s, { search: '', category: '', page: 0 });
+      return show();
+    case 'page':
+      s.page = Math.max(0, Number(extra) || 0);
+      return show();
+    case 'gold': {
+      const gold = sourceRows(db, mode, dest).find((r) => r.name === 'Coins');
+      return interaction.showModal(new ModalBuilder().setCustomId(id(mode, dest, 'goldform')).setTitle('Gold')
+        .addComponents(input('amount', m.source === 'catalog' ? 'How much' : `How much (there is ${formatCoins(gold?.have ?? 0)})`,
+          { placeholder: `3 gp 5 sp, 250 cp, or 3 for 3 gp${m.source === 'catalog' ? '' : ', or all'}` })));
+    }
+    case 'goldform': {
+      const gold = m.source === 'catalog' ? { ...coinsItem(db), have: null } : sourceRows(db, mode, dest).find((r) => r.name === 'Coins');
+      if (!gold) throw new GameError('There is no gold to take.');
+      addToList(s, gold, readQty(f('amount'), gold));
+      return show();
+    }
+    case 'remove':
+      s.items.delete(Number(interaction.values[0]));
+      return show();
+    case 'empty':
+      s.items.clear();
+      return show();
+    case 'go': {
+      if (!s.items.size) throw new GameError('The list is empty.');
+      const moved = commit(db, me, mode, dest, s);
+      s.items.clear();
+      const what = moved.map((g) => `**${g}**`).join(', ');
+      if (mode !== 'contribute') {
+        logAction(db, me, { give: 'give', take: 'take', hubadd: 'hub add', hubtake: 'hub take' }[mode],
+          { target: ['give', 'take'].includes(mode) ? dest : null, details: moved.join(', ') });
+      }
+      if (mode === 'contribute') {
+        await show(`✅ You gave ${what} to the hub. Thank you!`);
+        return fundProjects(ctx); // this may have been the last thing an approved project needed
+      }
+      if (mode.startsWith('hub')) {
+        const { hubAdminView } = await import('./staff-ui.js');
+        await interaction.update(hubAdminView(db, `${mode === 'hubadd' ? '➕ Added' : '➖ Took'} ${what}.`));
+        if (mode === 'hubadd') await fundProjects(ctx);
+        return;
+      }
+      const { playerCard } = await import('./staff-ui.js');
+      return interaction.update(playerCard(db, dest, { admin: isAdmin(interaction, config), clock,
+        notice: `${mode === 'give' ? '🎁 Gave' : '➖ Took'} ${what}.` }));
+    }
+    default:
+  }
+}

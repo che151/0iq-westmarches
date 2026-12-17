@@ -9,6 +9,7 @@ import { commands } from './commands/index.js';
 import { GameError, NotRegisteredError } from './game/errors.js';
 import { joinPrompt } from './commands/register.js';
 import { deliverCrafts } from './game/actions.js';
+import { getPlayer } from './game/players.js';
 import { projectTick } from './projectWatch.js';
 import { makeAnnouncer } from './announce.js';
 
@@ -20,6 +21,7 @@ if (!fs.existsSync(config.dbPath)) {
 }
 const db = openDb(config.dbPath);
 const byName = new Map(commands.map((c) => [c.data.name, c]));
+const STAFF_COMMANDS = new Set(['dm', 'admin', 'help', 'ping']);
 
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 const announce = makeAnnouncer(client, config);
@@ -85,6 +87,15 @@ client.on(Events.InteractionCreate, async (interaction) => {
     const opts = typeof r === 'string' ? { content: r } : r;
     return reply({ ...opts, flags: (opts.flags ?? 0) | MessageFlags.Ephemeral });
   };
+
+  // Banned players can still read the help, but nothing else (staff tools check their own roles).
+  if (!STAFF_COMMANDS.has(name)) {
+    const me = getPlayer(db, interaction.user.id);
+    if (me?.banned_at) {
+      return reply({ content: "🚫 You're banned from using the bot" + (me.ban_reason ? `: ${me.ban_reason}` : '.') +
+        ' Talk to an admin if you think this is a mistake.', flags: MessageFlags.Ephemeral }).catch(() => {});
+    }
+  }
 
   try {
     if (isWidget) await command.handleWidget(interaction, ctx);

@@ -194,6 +194,7 @@ export function signUp(db, questId, discordId, characterId) {
     }
     const character = characters.find((c) => c.id === Number(characterId));
     if (!character) throw new GameError("That isn't one of your PCs.");
+    if (character.banned_at) throw new GameError(`**${character.name}** is banned, so they can't sign up. Talk to an admin.`);
     db.prepare(`INSERT INTO quest_signups (quest_id, player_id, character_id) VALUES (?, ?, ?)
       ON CONFLICT (quest_id, player_id) DO UPDATE SET character_id = excluded.character_id`)
       .run(quest.id, player.id, character.id);
