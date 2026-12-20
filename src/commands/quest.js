@@ -8,6 +8,7 @@ import {
 import { wallClock, offsetAt } from '../game/time.js';
 import { GameError } from '../game/errors.js';
 import { logAction } from '../game/staff.js';
+import { syncQuestEvent } from '../questEvents.js';
 import { ButtonStyle, button, card, cid, COLORS, line, open, row, text, view } from '../ui/kit.js';
 import { requireDm } from './util.js';
 
@@ -264,7 +265,8 @@ export async function handleWidget(interaction, ctx) {
     case 'type': case 'continent':
       updateQuest(db, id, { [action]: interaction.values[0] });
       await interaction.update(wizardView(db, getQuest(db, id)));
-      return refreshPost(interaction, db, id);
+      await refreshPost(interaction, db, id);
+      return syncQuestEvent(interaction, db, config, id);
     case 'basics': return interaction.showModal(basicsForm(getQuest(db, id)));
     case 'details': return interaction.showModal(detailsForm(getQuest(db, id)));
     case 'when': return interaction.update(whenView(db, getQuest(db, id), clock));
@@ -272,23 +274,29 @@ export async function handleWidget(interaction, ctx) {
       if (action === 'whenclear') clearSession(db, id);
       else setSessionPart(db, id, { tz: 'timezone', day: 'date', day2: 'date' }[action] ?? action, interaction.values[0], clock.timezone);
       await interaction.update(whenView(db, getQuest(db, id), clock));
-      return refreshPost(interaction, db, id);
+      await refreshPost(interaction, db, id);
+      const note = await syncQuestEvent(interaction, db, config, id);
+      if (note) await interaction.editReply(whenView(db, getQuest(db, id), clock, note)).catch(() => {});
+      return;
     }
     case 'basicsform':
       updateQuest(db, id, { title: fields('title'), giver: fields('giver'), description: fields('description') });
       await interaction.update(wizardView(db, getQuest(db, id)));
-      return refreshPost(interaction, db, id);
+      await refreshPost(interaction, db, id);
+      return syncQuestEvent(interaction, db, config, id);
     case 'detailsform':
       updateQuestDetails(db, id, { players: fields('players'), level: fields('level'), reward: fields('reward') });
       await interaction.update(wizardView(db, getQuest(db, id)));
-      return refreshPost(interaction, db, id);
+      await refreshPost(interaction, db, id);
+      return syncQuestEvent(interaction, db, config, id);
     case 'post': {
       const q = getQuest(db, id);
       if (!q.title) throw new GameError('Give the quest a title first (✏️ Title, giver, description).');
       await interaction.deferUpdate();
       const message = await announce(interaction.channelId, publicView(db, { ...q, status: 'open' }));
       markPosted(db, id, { channelId: message.channelId, messageId: message.id });
-      return interaction.editReply(wizardView(db, getQuest(db, id), `✅ Posted: ${message.url}`));
+      const note = await syncQuestEvent(interaction, db, config, id);
+      return interaction.editReply(wizardView(db, getQuest(db, id), `✅ Posted: ${message.url}` + (note ? `\n${note}` : '')));
     }
     case 'discard':
       deleteDraft(db, id);

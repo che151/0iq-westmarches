@@ -14,6 +14,9 @@ export const config = {
   backupKeep: Number(env.BACKUP_KEEP || 14), // days of daily backups to keep
   // Polls and announcements go here. Empty = the chat where the command was used (for testing).
   announcementsChannelId: env.ANNOUNCEMENTS_CHANNEL_ID || null,
+  // Quest sessions become Discord events: in this voice channel if set, else "somewhere else" linking the quest post.
+  questEventChannelId: env.QUEST_EVENT_CHANNEL_ID || null,
+  questSessionHours: Number(env.QUEST_SESSION_HOURS || 4), // event length, when it isn't in a voice channel
   voteFraction: Number(env.VOTE_FRACTION || 0.5), // share of eligible players whose yes approves a project
 };
 

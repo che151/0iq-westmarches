@@ -55,6 +55,8 @@ Needs Node.js 22.13 or newer (any later version, including 26, works). The datab
 
 **Bans.** A banned player can't use any player command or button (they see the reason, if you gave one); DMs can still manage them. A banned PC can't sign up for quests, doesn't count as a PC for voting, and only an admin can delete it. Bans are undone from the same card.
 
+**Quest events.** When a quest with a session date is posted, the bot also creates a Discord server event (📅 Events at the top of the channel list) with the quest's title, details and a link to the post, so players can press "Interested" and get a reminder. Changing the quest or its date updates the event; removing the date deletes it. Closing sign-ups keeps it (the session still happens). Set `QUEST_EVENT_CHANNEL_ID` to a voice channel to put the events there; otherwise they're "somewhere else" events lasting `QUEST_SESSION_HOURS` (default 4).
+
 **Running SQL.** The database is one SQLite file, so you can open a copy with DB Browser for SQLite, or run `sqlite3 westmarches.db` on the server. From Discord, admins can use `/admin sql`. Reads show a table right away. Anything that would change data shows the statement with a **Run it** button first, and a backup is saved just before it runs.
 
 **The panel:** run `/dm panel` in a channel made for the bot. It posts a welcome card with buttons (👋 Join, 🎲 Actions, 👤 PCs, 🎒 Inventory, 📜 Recipes, 🏦 Hub, 🏛️ Projects, ❓ Help; contributing is under 🏦 Hub) and pins it if it has the Pin Messages permission. Players can do everything from there without learning a single command. Each button opens a private screen for whoever pressed it. The panel keeps working forever, even after the bot restarts.
@@ -146,6 +148,6 @@ test/                 tests against a temporary database
 
 Open this link (put your `CLIENT_ID` in it) and pick your server:
 
-`https://discord.com/oauth2/authorize?client_id=YOUR_CLIENT_ID&scope=bot%20applications.commands&permissions=562949953489920`
+`https://discord.com/oauth2/authorize?client_id=YOUR_CLIENT_ID&scope=bot%20applications.commands&permissions=580550729468928`
 
-That grants View Channels, Send Messages, Read Message History and Send Polls. If `npm run deploy-commands` says "Missing Access", the bot isn't in the server yet or was invited without `applications.commands`.
+That grants View Channels, Send Messages, Read Message History, Send Polls, and Create/Manage Events (for quest events). A bot that's already in the server can be given **Create Events** and **Manage Events** in Server Settings > Roles instead of being invited again. If `npm run deploy-commands` says "Missing Access", the bot isn't in the server yet or was invited without `applications.commands`.
