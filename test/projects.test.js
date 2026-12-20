@@ -71,7 +71,7 @@ test('a poll passes with enough eligible yes votes and fails when it closes with
 
   const p = propose(db, '1', 'Lighthouse');
   // Cy's vote and a stranger's don't count; 2 eligible players need 1 yes
-  assert.equal(countVote(db, p.id, { yesVoterIds: ['3', '99'] }).outcome, 'open');
+  assert.equal(countVote(db, p.id, { yesVoterIds: ['3', '99'], now: at('2026-12-16T13:00:00Z') }).outcome, 'open');
   const r = countVote(db, p.id, { yesVoterIds: ['2', '3'] });
   assert.deepEqual([r.outcome, r.yes, r.needed], ['approved', 1, 1]);
   assert.equal(findProject(db, 'Lighthouse').status, 'waiting_funds');
