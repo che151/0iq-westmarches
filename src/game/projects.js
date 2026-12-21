@@ -92,10 +92,11 @@ function queueFullMessage(db) {
 
 // ---- Voting ---------------------------------------------------------------
 
-// Who may vote: registered players with at least one character.
+// Who may vote: registered players with at least one character (banned players and PCs don't count).
 export function eligibleVoterIds(db) {
   return new Set(db.prepare(`SELECT DISTINCT p.discord_id FROM players p
-    JOIN characters c ON c.player_id = p.id`).all().map((r) => r.discord_id));
+    JOIN characters c ON c.player_id = p.id AND c.banned_at IS NULL
+    WHERE p.banned_at IS NULL`).all().map((r) => r.discord_id));
 }
 
 // Yes votes needed: at least `fraction` of the eligible players, rounded up (minimum 1).
