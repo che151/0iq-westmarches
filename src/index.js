@@ -12,6 +12,7 @@ import { deliverCrafts } from './game/actions.js';
 import { getPlayer, touchPlayer } from './game/players.js';
 import { projectTick } from './projectWatch.js';
 import { makeAnnouncer } from './announce.js';
+import { note } from './ui/kit.js';
 import { membershipSweep, questTick } from './questWatch.js';
 
 requireConfig('token');
@@ -41,8 +42,8 @@ async function tick() {
   try {
     for (const d of deliverCrafts(db, { now: new Date(), ...clock })) {
       const user = await client.users.fetch(d.discord_id).catch(() => null);
-      await user?.send(`📦 Your **${d.recipe_name}** is finished: +${d.output_qty} ${d.output_name}. ` +
-        'Your daily action is free again.').catch(() => {}); // they may have DMs closed
+      await user?.send(note(`📦 Your **${d.recipe_name}** is finished: +${d.output_qty} ${d.output_name}. ` +
+        'Your daily action is free again.', 'inventory', 'status')).catch(() => {}); // they may have DMs closed
     }
   } catch (err) {
     console.error('Craft delivery failed:', err);

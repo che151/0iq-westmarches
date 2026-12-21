@@ -186,5 +186,5 @@ export function revertContribution(db, id) {
 export function changeNotice(kind, dmId, what, reason = null) {
   const r = reason?.trim();
   return (kind === 'give' ? `🎁 <@${dmId}> gave you ${what}.` : `➖ <@${dmId}> took ${what} from you.`) +
-    (r ? `\nReason: ${r}` : '') + '\n-# Check 🎒 Inventory.';
+    (r ? `\nReason: ${r}` : '');
 }

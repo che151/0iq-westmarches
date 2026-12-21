@@ -11,7 +11,7 @@
 import {
   ActionRowBuilder, ModalBuilder, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle,
 } from 'discord.js';
-import { ButtonStyle, button, card, cid, COLORS, line, open, paginate, row, table, text, view } from '../ui/kit.js';
+import { ButtonStyle, button, card, cid, COLORS, line, note, open, paginate, row, table, text, view } from '../ui/kit.js';
 import { GameError } from '../game/errors.js';
 import { addItem, removeItem } from '../game/inventory.js';
 import { addToHub, removeFromHub } from '../game/hub.js';
@@ -271,7 +271,7 @@ export async function pickerWidget(interaction, ctx) {
       let told = '';
       if (['give', 'take'].includes(mode)) {
         const user = await interaction.client.users.fetch(dest).catch(() => null);
-        const sent = await user?.send(changeNotice(mode, me, what, why)).then(() => true).catch(() => false);
+        const sent = await user?.send(note(changeNotice(mode, me, what, why), 'inventory')).then(() => true).catch(() => false);
         told = sent ? ' They got a DM about it.' : " I couldn't DM them (their DMs may be closed).";
       }
       if (mode === 'contribute') {

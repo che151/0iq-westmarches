@@ -112,6 +112,6 @@ test('quests without a max are never over', (t) => {
 
 test('the message a player gets when a DM gives or takes', () => {
   assert.equal(changeNotice('give', '7', '**3 Iron Ore**', ' Lighthouse loot '),
-    '🎁 <@7> gave you **3 Iron Ore**.\nReason: Lighthouse loot\n-# Check 🎒 Inventory.');
-  assert.equal(changeNotice('take', '7', '**1 gp**'), '➖ <@7> took **1 gp** from you.\n-# Check 🎒 Inventory.');
+    '🎁 <@7> gave you **3 Iron Ore**.\nReason: Lighthouse loot');
+  assert.equal(changeNotice('take', '7', '**1 gp**'), '➖ <@7> took **1 gp** from you.');
 });

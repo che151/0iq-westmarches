@@ -3,7 +3,7 @@
 import {
   ActionRowBuilder, ModalBuilder, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle, UserSelectMenuBuilder,
 } from 'discord.js';
-import { ButtonStyle, button, card, cid, COLORS, line, row, table, text, view } from '../ui/kit.js';
+import { ButtonStyle, button, card, cid, COLORS, line, note, row, table, text, view } from '../ui/kit.js';
 import { getStatus, finishCraftNow, resetAction } from '../game/actions.js';
 import { formatCoins } from '../game/money.js';
 import { listCharacters, requirePlayer } from '../game/players.js';
@@ -180,7 +180,7 @@ export async function playerWidget(interaction, { db, config, clock }) {
       const d = r.delivered[0];
       log('finish craft', `${d.recipe_name} → +${d.output_qty} ${d.output_name}`);
       const user = await interaction.client.users.fetch(target).catch(() => null);
-      const sent = await user?.send(`📦 A DM finished your **${d.recipe_name}**: +${d.output_qty} ${d.output_name}. Check 🎒 Inventory.`)
+      const sent = await user?.send(note(`📦 A DM finished your **${d.recipe_name}**: +${d.output_qty} ${d.output_name}.`, 'inventory', 'status'))
         .then(() => true).catch(() => false);
       return back(`⏩ Finished **${d.recipe_name}**: +${d.output_qty} ${d.output_name}.` +
         (sent ? ' They got a DM about it.' : " I couldn't DM them, so tell them yourself."));

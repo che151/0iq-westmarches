@@ -1,5 +1,5 @@
 import { ActionRowBuilder, ModalBuilder, SlashCommandBuilder, TextInputBuilder, TextInputStyle } from 'discord.js';
-import { ButtonStyle, button, card, cid, COLORS, line, open, row, text, view } from '../ui/kit.js';
+import { ButtonStyle, button, card, cid, COLORS, line, note, open, row, text, view } from '../ui/kit.js';
 import { dmGive, isCoins, searchItemNames } from '../game/inventory.js';
 import { GameError } from '../game/errors.js';
 import { formatCoins } from '../game/money.js';
@@ -103,8 +103,7 @@ export async function execute(interaction, ctx) {
     const d = r.delivered[0];
     logAction(db, interaction.user.id, 'finish craft', { target: user.id, details: `${d.recipe_name} → +${d.output_qty} ${d.output_name}` });
     // tell the player too: the minute check only announces crafts it delivers itself
-    const sent = await user.send(`📦 A DM finished your **${d.recipe_name}**: +${d.output_qty} ${d.output_name}. ` +
-      'Check 🎒 Inventory.').then(() => true).catch(() => false); // they may have DMs closed
+    const sent = await user.send(note(`📦 A DM finished your **${d.recipe_name}**: +${d.output_qty} ${d.output_name}.`, 'inventory', 'status')).then(() => true).catch(() => false); // they may have DMs closed
     await interaction.reply(`You finished ${user}'s **${d.recipe_name}**: +${d.output_qty} ${d.output_name}.` +
       (sent ? ' They got a DM about it.' : " I couldn't DM them (their DMs may be closed), so tell them yourself."));
     return;
@@ -122,7 +121,7 @@ export async function execute(interaction, ctx) {
   const why = interaction.options.getString('reason');
   logAction(db, interaction.user.id, sub, { target: user.id, details: showQty(r.item, r.qty) + (why ? ` (${why})` : '') });
   const verb = sub === 'give' ? `gave **${show(r)}** to` : `took **${show(r)}** from`;
-  const sent = await user.send(changeNotice(sub, interaction.user.id, `**${show(r)}**`, why)).then(() => true).catch(() => false);
+  const sent = await user.send(note(changeNotice(sub, interaction.user.id, `**${show(r)}**`, why), 'inventory')).then(() => true).catch(() => false);
   await interaction.reply(`You ${verb} ${user}. They now have ${showTotal(r)}.` +
     (sent ? ' They got a DM about it.' : " I couldn't DM them (their DMs may be closed)."));
 }
