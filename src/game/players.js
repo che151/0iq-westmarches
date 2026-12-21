@@ -15,7 +15,8 @@ export function requirePlayer(db, discordId, who = 'You') {
 
 export function registerPlayer(db, { discordId, name }) {
   if (getPlayer(db, discordId)) throw new GameError("You're already registered.");
-  db.prepare('INSERT INTO players (discord_id, name) VALUES (?, ?)').run(discordId, name);
+  db.prepare('INSERT INTO players (discord_id, name, last_active_at) VALUES (?, ?, ?)')
+    .run(discordId, name, new Date().toISOString());
   return getPlayer(db, discordId);
 }
 
@@ -69,4 +70,17 @@ export function removeCharacter(db, discordId, name) {
 // A banned player can't use the player commands (checked once in src/index.js).
 export function isBanned(db, discordId) {
   return Boolean(getPlayer(db, discordId)?.banned_at);
+}
+
+// Any command or button counts as activity (for the vote threshold). Using the bot also proves
+// they're in the server, so someone who left and came back counts again.
+export function touchPlayer(db, discordId, now = new Date()) {
+  db.prepare('UPDATE players SET last_active_at = ?, left_at = NULL WHERE discord_id = ?').run(now.toISOString(), discordId);
+}
+
+// They left the Discord server: they stop counting as a voter and their PCs show as disabled.
+// Their items stay, in case they come back.
+export function markLeft(db, discordId, now = new Date()) {
+  return db.prepare('UPDATE players SET left_at = ? WHERE discord_id = ? AND left_at IS NULL')
+    .run(now.toISOString(), discordId).changes > 0;
 }

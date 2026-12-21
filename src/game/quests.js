@@ -77,6 +77,8 @@ export function updateQuest(db, id, fields) {
     const clean = typeof v === 'string' ? (v.trim() || null) : v;
     db.prepare(`UPDATE quests SET ${k} = ? WHERE id = ?`).run(clean, q.id);
   }
+  // a new date gets its own week-before reminder
+  if (getQuest(db, id).session_at !== q.session_at) db.prepare('UPDATE quests SET cap_reminder_sent = 0 WHERE id = ?').run(q.id);
   return getQuest(db, id);
 }
 
@@ -137,7 +139,7 @@ export function setSessionPart(db, id, part, value, defaultTz, now = new Date())
 }
 
 export function clearSession(db, id) {
-  db.prepare('UPDATE quests SET session_at = NULL WHERE id = ?').run(getQuest(db, id).id);
+  db.prepare('UPDATE quests SET session_at = NULL, cap_reminder_sent = 0 WHERE id = ?').run(getQuest(db, id).id);
   return getQuest(db, id);
 }
 
@@ -169,7 +171,7 @@ export function questsOf(db, dmDiscordId) {
 // ---- Sign-ups --------------------------------------------------------------------
 
 export function signups(db, questId) {
-  return db.prepare(`SELECT s.*, p.discord_id, p.name AS player_name, c.name AS character_name, c.sheet_url
+  return db.prepare(`SELECT s.*, p.discord_id, p.name AS player_name, p.left_at, c.name AS character_name, c.sheet_url
     FROM quest_signups s JOIN players p ON p.id = s.player_id LEFT JOIN characters c ON c.id = s.character_id
     WHERE s.quest_id = ? ORDER BY s.signed_at, s.player_id`).all(Number(questId));
 }
@@ -222,4 +224,45 @@ export function allow(db, questId, playerId) {
   const quest = getQuest(db, questId);
   db.prepare("UPDATE quest_signups SET status = 'in' WHERE quest_id = ? AND player_id = ?").run(quest.id, Number(playerId));
   return quest;
+}
+
+// ---- Over-full quests ------------------------------------------------------------
+// Players may sign up past the max; the DM declines whoever doesn't fit. The bot tells the DM
+// once when a quest goes over its max, and again only if it drops back to the max and goes over again.
+// A week before the session, if it's still over, the DM gets a reminder.
+
+export const CAP_REMINDER_DAYS = 7;
+
+const countIn = (db, questId) =>
+  db.prepare("SELECT count(*) AS n FROM quest_signups WHERE quest_id = ? AND status = 'in'").get(questId).n;
+
+// Call after any change to the sign-ups or to the max. Returns { quest, count } when the DM should be told now.
+export function checkCap(db, questId, now = new Date()) {
+  return transaction(db, () => {
+    const q = getQuest(db, questId);
+    const count = countIn(db, q.id);
+    const over = q.status !== 'draft' && q.max_players != null && count > q.max_players;
+    if (!over) {
+      if (q.over_cap_notified) db.prepare('UPDATE quests SET over_cap_notified = 0 WHERE id = ?').run(q.id);
+      return null;
+    }
+    if (q.over_cap_notified) return null;
+    // Already inside the last week: this message is the reminder too.
+    const soon = q.session_at && Date.parse(q.session_at) - now.getTime() <= CAP_REMINDER_DAYS * 86400000;
+    db.prepare(`UPDATE quests SET over_cap_notified = 1${soon ? ', cap_reminder_sent = 1' : ''} WHERE id = ?`).run(q.id);
+    return { quest: getQuest(db, q.id), count };
+  });
+}
+
+// Open quests whose session is within a week and that are still over the max. Marks them as reminded.
+export function dueCapReminders(db, now = new Date()) {
+  return transaction(db, () => {
+    const until = new Date(now.getTime() + CAP_REMINDER_DAYS * 86400000).toISOString();
+    const due = db.prepare(`SELECT q.*, (SELECT count(*) FROM quest_signups s WHERE s.quest_id = q.id AND s.status = 'in') AS count
+      FROM quests q WHERE q.status = 'open' AND q.cap_reminder_sent = 0 AND q.max_players IS NOT NULL
+        AND q.session_at IS NOT NULL AND q.session_at > ? AND q.session_at <= ?`).all(now.toISOString(), until)
+      .filter((q) => q.count > q.max_players);
+    for (const q of due) db.prepare('UPDATE quests SET cap_reminder_sent = 1 WHERE id = ?').run(q.id);
+    return due.map((q) => ({ quest: { ...q }, count: q.count }));
+  });
 }

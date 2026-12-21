@@ -2,13 +2,14 @@ import {
   ActionRowBuilder, ModalBuilder, SlashCommandBuilder, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle,
 } from 'discord.js';
 import {
-  allow, clearSession, CONTINENTS, createDraft, deleteDraft, deny, formatRange, getQuest, markPosted, QUEST_TYPES, questsOf,
+  allow, checkCap, clearSession, CONTINENTS, createDraft, deleteDraft, deny, formatRange, getQuest, markPosted, QUEST_TYPES, questsOf,
   setOpen, setSessionPart, signUp, signupState, signups, TIME_ZONES, updateQuest, updateQuestDetails, withdraw,
 } from '../game/quests.js';
 import { wallClock, offsetAt } from '../game/time.js';
 import { GameError } from '../game/errors.js';
 import { logAction } from '../game/staff.js';
 import { syncQuestEvent } from '../questEvents.js';
+import { notifyOverCap } from '../questWatch.js';
 import { ButtonStyle, button, card, cid, COLORS, line, open, row, text, view } from '../ui/kit.js';
 import { requireDm } from './util.js';
 
@@ -64,6 +65,13 @@ async function refreshPost(interaction, db, id) {
   } catch (err) {
     console.error(`Couldn't update the post of quest ${q.id}:`, err.message);
   }
+}
+
+// After sign-ups or the max change: update the post, and tell the DM if the quest just went over its max.
+async function afterSignupChange(interaction, { db, config }, id) {
+  await refreshPost(interaction, db, id);
+  const over = checkCap(db, id);
+  if (over) await notifyOverCap(interaction.client, config, over);
 }
 
 // ---- The DM wizard ------------------------------------------------------------------
@@ -217,6 +225,7 @@ function dmListView(db, questId, notice = null) {
   const inList = all.filter((s) => s.status === 'in');
   const denied = all.filter((s) => s.status === 'denied');
   const entry = (s) => `• <@${s.discord_id}> as **${s.character_name ?? '(removed PC)'}**` +
+    (s.left_at ? ' · ⚠️ left the server' : '') +
     (s.sheet_url ? ` · [sheet](${s.sheet_url})` : ' · no sheet link');
   return view(
     card(COLORS.blue,
@@ -287,7 +296,7 @@ export async function handleWidget(interaction, ctx) {
     case 'detailsform':
       updateQuestDetails(db, id, { players: fields('players'), level: fields('level'), reward: fields('reward') });
       await interaction.update(wizardView(db, getQuest(db, id)));
-      await refreshPost(interaction, db, id);
+      await afterSignupChange(interaction, ctx, id);
       return syncQuestEvent(interaction, db, config, id);
     case 'post': {
       const q = getQuest(db, id);
@@ -315,28 +324,28 @@ export async function handleWidget(interaction, ctx) {
         `If you still want to join, talk to <@${me}> directly.`).then(() => true).catch(() => false);
       await interaction.update(dmListView(db, id, `Declined <@${r.signup.discord_id}>.` +
         (sent ? ' They got a DM about it.' : " I couldn't DM them (their DMs may be closed), so tell them yourself.")));
-      return refreshPost(interaction, db, id);
+      return afterSignupChange(interaction, ctx, id);
     }
     case 'allow':
       allow(db, id, interaction.values[0]);
       await interaction.update(dmListView(db, id, 'They are back on the list.'));
-      return refreshPost(interaction, db, id);
+      return afterSignupChange(interaction, ctx, id);
     case 'close': case 'reopen':
       setOpen(db, id, action === 'reopen');
       await interaction.update(dmListView(db, id, action === 'close' ? '🔒 Sign-ups closed.' : '🔓 Sign-ups open again.'));
-      return refreshPost(interaction, db, id);
+      return afterSignupChange(interaction, ctx, id);
 
     // players
     case 'signup': return interaction.reply(signupView(db, id, me));
     case 'pick': {
       const r = signUp(db, id, me, interaction.values[0]);
       await interaction.update(signupView(db, id, me, r.changed ? `✅ Switched to **${r.character.name}**.` : '✅ You\'re in!'));
-      return refreshPost(interaction, db, id);
+      return afterSignupChange(interaction, ctx, id);
     }
     case 'withdraw':
       withdraw(db, id, me);
       await interaction.update(view(card(COLORS.stone, text("You've withdrawn from this quest. Press ✋ on the quest to sign up again."))));
-      return refreshPost(interaction, db, id);
+      return afterSignupChange(interaction, ctx, id);
     default:
   }
 }

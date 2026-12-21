@@ -44,7 +44,7 @@ A DM will tell you what you found.`), text(next)), shortcuts);
 You rolled **${r.roll}** and found **${r.item.name}** ${icon} *(${r.item.rarity ?? 'unknown'})*` +
       (r.item.description ? `
 *${r.item.description}*` : '') + `
-You now have **${r.qty}**.`),
+You now have **${getQty(db, r.player.id, r.item.id)}**.`),
     text(next)), shortcuts);
 }
 

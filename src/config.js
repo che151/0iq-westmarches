@@ -18,6 +18,7 @@ export const config = {
   questEventChannelId: env.QUEST_EVENT_CHANNEL_ID || null,
   questSessionHours: Number(env.QUEST_SESSION_HOURS || 4), // event length, when it isn't in a voice channel
   voteFraction: Number(env.VOTE_FRACTION || 0.5), // share of eligible players whose yes approves a project
+  activeDays: Number(env.ACTIVE_DAYS || 30), // only players who used the bot in this many days count for the vote threshold
 };
 
 // What the game rules need to know about time

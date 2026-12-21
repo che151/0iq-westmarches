@@ -15,7 +15,8 @@ import {
 import { isAdmin, requireAdmin, requireDm } from './util.js';
 import { pickerView } from './picker.js';
 
-const ts = (sqlTime, style) => `<t:${Math.floor(Date.parse(`${sqlTime.replace(' ', 'T')}Z`) / 1000)}:${style}>`;
+// SQLite's CURRENT_TIMESTAMP ("2026-12-21 10:00:00", UTC) or an ISO time
+const ts = (time, style) => `<t:${Math.floor(Date.parse(time.includes('T') ? time : `${time.replace(' ', 'T')}Z`) / 1000)}:${style}>`;
 
 // A pop-up form. fields: [id, label, { value, placeholder, required, max, long }]
 export function form(id, title, fields) {
@@ -49,7 +50,7 @@ export function playerCard(db, discordId, { admin = false, clock, notice = null 
   const goods = items.filter((i) => i.name !== 'Coins');
   const pcs = listCharacters(db, player.id);
   const shown = goods.slice(0, 20);
-  const pcLine = (c) => `• ${c.banned_at ? '🚫 ' : ''}**${c.name}**` + (c.sheet_url ? ` · [sheet](<${c.sheet_url}>)` : '') +
+  const pcLine = (c) => `• ${c.banned_at ? '🚫 ' : player.left_at ? '💤 ' : ''}**${c.name}**` + (c.sheet_url ? ` · [sheet](<${c.sheet_url}>)` : '') +
     (c.banned_at ? ` · banned${c.ban_reason ? `: ${c.ban_reason}` : ''}` : '');
 
   const pcMenu = admin && pcs.length ? new StringSelectMenuBuilder().setCustomId(cid('dm', 'pc', discordId))
@@ -59,7 +60,9 @@ export function playerCard(db, discordId, { admin = false, clock, notice = null 
   return view(
     card(player.banned_at ? COLORS.red : COLORS.blue,
       text(`## 🧑 ${player.name}\n<@${discordId}>` + (notice ? `\n${notice}` : '') +
-        (player.banned_at ? `\n🚫 **Banned** since ${ts(player.banned_at, 'D')}${player.ban_reason ? `: ${player.ban_reason}` : ''}` : '')),
+        (player.banned_at ? `\n🚫 **Banned** since ${ts(player.banned_at, 'D')}${player.ban_reason ? `: ${player.ban_reason}` : ''}` : '') +
+        (player.left_at ? `\n🚪 **Left the server** (noticed ${ts(player.left_at, 'D')}). Inactive, and their PCs are disabled until they come back.` : '') +
+        (player.last_active_at ? `\n-# Last used the bot ${ts(player.last_active_at, 'R')}` : '')),
       text(`**Today:** ${todayText(s, now)}`),
       line(),
       text(`**💰 Gold:** ${formatCoins(coins)}\n` + (goods.length

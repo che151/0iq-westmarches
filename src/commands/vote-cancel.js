@@ -1,6 +1,6 @@
 import { SlashCommandBuilder } from 'discord.js';
 import {
-  checkCancelProposal, eligibleVoterIds, POLL_HOURS, startCancelVote, votesNeeded,
+  checkCancelProposal, POLL_HOURS, startCancelVote, votesNeededNow,
 } from '../game/projects.js';
 
 export const data = new SlashCommandBuilder()
@@ -16,11 +16,12 @@ export async function execute(interaction, ctx) {
 // Posts the poll. Used by /vote-cancel and by the button in /projects.
 export async function proposeCancel(interaction, { db, config, announce }, projectName) {
   const { project } = checkCancelProposal(db, interaction.user.id, projectName);
-  const needed = votesNeeded(eligibleVoterIds(db).size, config.voteFraction);
+  const needed = votesNeededNow(db, { fraction: config.voteFraction, activeDays: config.activeDays });
   const content = [
     `🗳️ ${interaction.user} asks to cancel **${project.name}**, which is waiting in the queue.`,
     'Cancelling frees the queue spot for another project. Nothing has been paid yet, so the hub fund keeps everything.',
-    `It needs **${needed} yes vote${needed === 1 ? '' : 's'}** from players with a character. ` +
+    `It needs **${needed} yes vote${needed === 1 ? '' : 's'}** from players with a character ` +
+      `(counted from the players who used the bot in the last ${config.activeDays} days). ` +
       `The vote closes in ${POLL_HOURS} hours, or as soon as there are enough yes votes.`,
   ].join('\n');
   const message = await announce(interaction.channelId, {

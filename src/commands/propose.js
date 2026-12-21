@@ -1,6 +1,6 @@
 import { SlashCommandBuilder } from 'discord.js';
 import {
-  checkProposal, eligibleVoterIds, formatCost, getCosts, missingPrerequisite, POLL_HOURS, startVote, votesNeeded,
+  checkProposal, formatCost, getCosts, missingPrerequisite, POLL_HOURS, startVote, votesNeededNow,
 } from '../game/projects.js';
 
 export const data = new SlashCommandBuilder()
@@ -17,13 +17,14 @@ export async function execute(interaction, ctx) {
 export async function proposeProject(interaction, { db, config, announce }, projectName) {
   const { player, project } = checkProposal(db, interaction.user.id, projectName);
   const costs = getCosts(db, project.id);
-  const needed = votesNeeded(eligibleVoterIds(db).size, config.voteFraction);
+  const needed = votesNeededNow(db, { fraction: config.voteFraction, activeDays: config.activeDays });
   const content = [
     `🗳️ ${interaction.user} proposes building **${project.name}**.`,
     project.description ? `> ${project.description}` : null,
     costs.length ? `Cost: ${costs.map(formatCost).join(', ')} from the hub fund.` : 'No cost.',
     `Takes ${project.build_days} day${project.build_days === 1 ? '' : 's'} to build.`,
-    `It needs **${needed} yes vote${needed === 1 ? '' : 's'}** from players with a character. ` +
+    `It needs **${needed} yes vote${needed === 1 ? '' : 's'}** from players with a character ` +
+      `(counted from the players who used the bot in the last ${config.activeDays} days). ` +
       `The vote closes in ${POLL_HOURS} hours, or as soon as there are enough yes votes.`,
   ].filter(Boolean).join('\n');
 
