@@ -8,6 +8,7 @@ import { requirePlayer } from './players.js';
 import { addDays, gameDate } from './time.js';
 import { addToHub, removeFromHub } from './hub.js';
 import { transaction } from '../db/index.js';
+import { unlockState } from './unlocks.js';
 
 export const POLL_HOURS = 48;
 // How many projects can be in each stage at once.
@@ -45,8 +46,10 @@ export function formatCost(c) {
   return c.name === 'Coins' ? formatCoins(c.qty) : `${c.qty} ${c.name}`;
 }
 
-// The level below must be built before the next one can be proposed.
+// What has to be built before this one can be proposed: the project that unlocks it, or the level below.
 export function missingPrerequisite(db, project) {
+  const u = unlockState(db, project.unlocked_by);
+  if (u.state !== 'open') return u.project;
   if (!project.building || !project.level || project.level <= 1) return null;
   const prev = db.prepare('SELECT * FROM hub_projects WHERE building = ? AND level = ?')
     .get(project.building, project.level - 1);
@@ -60,7 +63,9 @@ export function listProjects(db, { search = '', status = null } = {}) {
     ORDER BY CASE status WHEN 'voting' THEN 0 WHEN 'waiting_funds' THEN 1 WHEN 'building' THEN 2
       WHEN 'available' THEN 3 ELSE 4 END, building IS NULL, building, level, name`)
     .all(`%${search.trim()}%`, status, status);
-  return rows.map((p) => ({ ...p, costs: getCosts(db, p.id), blockedBy: missingPrerequisite(db, p) }));
+  // waiting for a project that hasn't started construction: not shown at all yet
+  return rows.filter((p) => p.status !== 'available' || unlockState(db, p.unlocked_by).state !== 'hidden')
+    .map((p) => ({ ...p, costs: getCosts(db, p.id), blockedBy: missingPrerequisite(db, p) }));
 }
 
 const countStatus = (db, status) =>
@@ -119,6 +124,9 @@ export function checkProposal(db, discordId, projectName) {
     throw new GameError('You need at least one character to propose projects. Add one with `/character add`.');
   }
   const project = findProject(db, projectName);
+  if (unlockState(db, project.unlocked_by).state === 'hidden') {
+    throw new GameError(`There's no project called "${String(projectName).trim()}". See \`/projects\`.`);
+  }
   if (project.status !== 'available') {
     throw new GameError(`**${project.name}** can't be proposed: it's ${STATUS_LABEL[project.status].toLowerCase()}.`);
   }
@@ -414,7 +422,7 @@ export function parseBuildingLevel(text) {
 }
 
 // The DM form: creates a project (id null) or updates one, costs included, all or nothing.
-export function saveProjectForm(db, id, { name, buildingLevel, days, description, costs }) {
+export function saveProjectForm(db, id, { name, buildingLevel, days, description, effects, costs }) {
   return transaction(db, () => {
     const { building, level } = parseBuildingLevel(buildingLevel);
     const buildDays = Number(String(days).trim());
@@ -435,6 +443,9 @@ export function saveProjectForm(db, id, { name, buildingLevel, days, description
         .get(building, level, id)) throw new GameError(`${building} level ${level} already exists.`);
       db.prepare(`UPDATE hub_projects SET name = ?, building = ?, level = ?, build_days = ?, description = ?
         WHERE id = ?`).run(clean, building, level, buildDays, description?.trim() || null, id);
+    }
+    if (effects !== undefined) {
+      db.prepare('UPDATE hub_projects SET effects = ? WHERE id = ?').run(String(effects ?? '').trim().slice(0, 1000) || null, p.id);
     }
     const current = getProject(db, p.id);
     if (lines === null) {

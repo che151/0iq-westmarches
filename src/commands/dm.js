@@ -1,11 +1,14 @@
-import { ActionRowBuilder, ModalBuilder, SlashCommandBuilder, TextInputBuilder, TextInputStyle } from 'discord.js';
+import {
+  ActionRowBuilder, ModalBuilder, SlashCommandBuilder, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle,
+} from 'discord.js';
+import { setUnlockedBy } from '../game/catalog.js';
 import { ButtonStyle, button, card, cid, COLORS, line, note, open, row, text, view } from '../ui/kit.js';
 import { dmGive, isCoins, searchItemNames } from '../game/inventory.js';
 import { GameError } from '../game/errors.js';
 import { formatCoins } from '../game/money.js';
 import { finishCraftNow, resetAction } from '../game/actions.js';
 import {
-  addProject, dmApprove, dmCancel, dmFinish, editProject, findProject, formatCost, removeProject,
+  addProject, dmApprove, dmCancel, dmFinish, editProject, findProject, formatCost, getCosts, getProject, removeProject, STATUS_LABEL,
   saveProjectForm, setCost,
 } from '../game/projects.js';
 import { isAdmin, requireAdmin, requireDm } from './util.js';
@@ -127,8 +130,8 @@ export async function execute(interaction, ctx) {
     (sent ? ' They got a DM about it.' : " I couldn't DM them (their DMs may be closed)."));
 }
 
-// Changing the list of projects is for admins; deciding on a project is for any DM.
-const ADMIN_PROJECT = new Set(['form', 'add', 'edit', 'cost', 'remove']);
+// Any DM can create, edit and decide on projects; deleting one is for admins.
+const ADMIN_PROJECT = new Set(['remove']);
 
 async function projectCommand(interaction, ctx) {
   const { db } = ctx;
@@ -247,6 +250,8 @@ export function projectForm(p, db) {
         { value: p?.building ? `${p.building} ${p.level}` : '', placeholder: 'Forge 3', max: 60 }),
       input('days', 'Days to build', TextInputStyle.Short, { value: p?.build_days ?? 1, required: true, max: 3 }),
       input('description', 'Description', TextInputStyle.Paragraph, { value: p?.description, max: 500 }),
+      input('effects', 'Effects once built (what it does)', TextInputStyle.Paragraph,
+        { value: p?.effects, placeholder: 'Unlocks steel smelting. +1 ore when mining…', max: 1000 }),
     );
 }
 
@@ -256,25 +261,50 @@ export async function handleWidget(interaction, ctx) {
   if (PLAYER_ACTIONS.has(action)) return playerWidget(interaction, ctx);
   if (CONTRIB_ACTIONS.has(action)) return contributionWidget(interaction, ctx);
   if (action === 'pk') return pickerWidget(interaction, ctx);
-  requireAdmin(interaction, config);
+  requireDm(interaction, config);
+  if (action === 'projunlock') {
+    const v = interaction.values[0];
+    setUnlockedBy(db, 'hub_projects', id, v === '0' ? null : Number(v));
+    logAction(db, interaction.user.id, 'project unlock', { details: `${getProject(db, id).name} ← ${v === '0' ? 'nothing' : getProject(db, v).name}` });
+    return interaction.update(projectCard(db, Number(id), '🔓 Saved'));
+  }
+  if (action === 'projedit') return interaction.showModal(projectForm(getProject(db, Number(id)), db));
   if (action !== 'projectform') return;
   const f = (k) => interaction.fields.getTextInputValue(k);
   const r = saveProjectForm(db, id === 'new' ? null : Number(id), {
-    name: f('name'), buildingLevel: f('building'), days: f('days'), description: f('description'),
+    name: f('name'), buildingLevel: f('building'), days: f('days'), description: f('description'), effects: f('effects'),
   });
   const p = r.project;
   logAction(db, interaction.user.id, id === 'new' ? 'project create' : 'project edit', { details: p.name });
-  await interaction.reply(view(card(COLORS.green,
-    text(`## ${id === 'new' ? '✅ Created' : '✏️ Saved'} ${p.name}
-` +
-      (p.building ? `${p.building}, level ${p.level}` : 'One-off upgrade') + ` · ${p.build_days} day${p.build_days === 1 ? '' : 's'} to build`),
+  const v = projectCard(db, p.id, id === 'new' ? '✅ Created' : '✏️ Saved');
+  // edited from its card: the card changes in place; from a menu: a new private message
+  await (id !== 'new' && interaction.isFromMessage?.() && interaction.message?.flags?.has?.(64) ? interaction.update(v) : interaction.reply(v));
+}
+
+// A project as staff see it after saving: everything about it, and buttons to set costs and what unlocks it.
+export function projectCard(db, projectId, notice = null) {
+  const p = getProject(db, projectId);
+  const costs = getCosts(db, p.id);
+  const unlock = p.unlocked_by ? getProject(db, p.unlocked_by) : null;
+  const others = db.prepare('SELECT id, name FROM hub_projects WHERE id != ? ORDER BY building IS NULL, building, level, name LIMIT 24')
+    .all(p.id);
+  return view(card(COLORS.green,
+    text(`## ${notice ? `${notice}: ` : ''}${p.name}\n` +
+      (p.building ? `${p.building}, level ${p.level}` : 'One-off upgrade') + ` · ${p.build_days} day${p.build_days === 1 ? '' : 's'} to build` +
+      ` · ${STATUS_LABEL[p.status]}`),
     p.description && text(`*${p.description}*`),
+    text(`**Effects:** ${p.effects ?? '*not written yet*'}`),
     line(),
-    text(`**Cost:** ${r.costs.length ? r.costs.map(formatCost).join(' · ') : 'nothing yet'}`)),
+    text(`**Cost:** ${costs.length ? costs.map(formatCost).join(' · ') : 'nothing yet'}\n` +
+      `**Unlocked by:** ${unlock ? `${unlock.name} (hidden until it starts building)` : 'nothing, it can be proposed any time'}`)),
+  row(new StringSelectMenuBuilder().setCustomId(cid('dm', 'projunlock', p.id)).setPlaceholder('Unlocked by…')
+    .addOptions([{ label: 'Nothing (always available)', value: '0', default: !unlock },
+      ...others.map((o) => ({ label: o.name.slice(0, 100), value: String(o.id), default: o.id === p.unlocked_by }))])),
   row(
+    button(cid('dm', 'projedit', p.id), '✏️ Edit', ButtonStyle.Primary),
     button(cid('dm', 'pk', 'open', 'projcost', p.id), '💰 Set costs', ButtonStyle.Primary, ['building', 'built'].includes(p.status)),
     button(cid('admin', 'menu'), '◀ Menu'),
-  )));
+  ));
 }
 
 // Close the Discord poll of a project the DM decided on.

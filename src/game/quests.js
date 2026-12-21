@@ -1,6 +1,7 @@
 // The quest board: DMs write a quest (draft), post it, players sign up with one of their PCs,
 // and DMs can see who signed up and deny someone.
 import { GameError } from './errors.js';
+import { locationLabel } from './world.js';
 import { listCharacters, requirePlayer } from './players.js';
 import { wallClock, localTimeToDate } from './time.js';
 import { transaction } from '../db/index.js';
@@ -79,6 +80,16 @@ export function updateQuest(db, id, fields) {
   }
   // a new date gets its own week-before reminder
   if (getQuest(db, id).session_at !== q.session_at) db.prepare('UPDATE quests SET cap_reminder_sent = 0 WHERE id = ?').run(q.id);
+  return getQuest(db, id);
+}
+
+// Where the quest happens: a place from the world table (or null for "several places").
+// quests.continent keeps the readable label ("Brill, Veylmoor") that the post shows.
+export function setQuestLocation(db, id, locationId) {
+  const q = getQuest(db, id);
+  const label = locationId == null ? 'Several places' : locationLabel(db, locationId);
+  if (locationId != null && !label) throw new GameError('That place no longer exists.');
+  db.prepare('UPDATE quests SET location_id = ?, continent = ? WHERE id = ?').run(locationId ?? null, label, q.id);
   return getQuest(db, id);
 }
 

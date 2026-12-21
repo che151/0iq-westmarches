@@ -8,7 +8,7 @@
 //   hubadd     admin → the hub fund   (any item)
 //   hubtake    the hub fund → nowhere (from the fund)
 //   contribute a player → the hub fund (from their own inventory; free, no action used)
-//   projcost   admin sets what a hub project costs (any item; the list replaces the old costs)
+//   projcost   a DM sets what a hub project costs (any item; the list replaces the old costs)
 import {
   ActionRowBuilder, ModalBuilder, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle,
 } from 'discord.js';
@@ -38,7 +38,7 @@ const MODES = {
     title: () => '➖ Take from the hub fund' },
   contribute: { ns: 'contribute', role: null, source: 'player', color: COLORS.gold, verb: '🤝 Contribute',
     title: () => '🤝 Contribute to the hub fund' },
-  projcost: { ns: 'dm', role: 'admin', source: 'catalog', color: COLORS.gold, verb: '💾 Save costs', setAmounts: true,
+  projcost: { ns: 'dm', role: 'dm', source: 'catalog', color: COLORS.gold, verb: '💾 Save costs', setAmounts: true,
     title: (d, db) => `💰 Costs of ${getProject(db, Number(d))?.name ?? 'a project'}` },
 };
 
