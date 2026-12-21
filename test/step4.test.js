@@ -143,3 +143,14 @@ test('staff log: a DM sees players from quests in the places they run', (t) => {
   assert.deepEqual(seen.map((r) => r.target_id), ['p1']);
   assert.equal(recentLog(db, { viewer: 'nobody' }).rows.length, 0);
 });
+
+test('unlocks: the next building level is hidden until the one before is being built', (t) => {
+  const db = freshDb(t);
+  const names = () => listProjects(db).map((p) => p.name);
+  assert.ok(names().includes('Forge level 1'));
+  assert.ok(!names().includes('Forge level 2'));
+  db.prepare("UPDATE hub_projects SET status = 'building' WHERE name = 'Forge level 1'").run();
+  assert.equal(listProjects(db).find((p) => p.name === 'Forge level 2').blockedBy.name, 'Forge level 1');
+  db.prepare("UPDATE hub_projects SET status = 'built' WHERE name = 'Forge level 1'").run();
+  assert.equal(listProjects(db).find((p) => p.name === 'Forge level 2').blockedBy, null);
+});

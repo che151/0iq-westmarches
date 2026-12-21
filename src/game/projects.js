@@ -56,6 +56,17 @@ export function missingPrerequisite(db, project) {
   return prev && prev.status !== 'built' ? prev : null;
 }
 
+// Hidden from players: what waits for a project that hasn't started construction. That's its
+// "unlocked by" project, and for a building level, the level before it (Forge 2 shows up once
+// Forge 1 is being built, as locked, and opens when Forge 1 is done).
+export function isHiddenProject(db, project) {
+  if (project.status !== 'available') return false;
+  if (unlockState(db, project.unlocked_by).state === 'hidden') return true;
+  if (!project.building || !project.level || project.level <= 1) return false;
+  const prev = db.prepare('SELECT status FROM hub_projects WHERE building = ? AND level = ?').get(project.building, project.level - 1);
+  return Boolean(prev) && !['building', 'built'].includes(prev.status);
+}
+
 // For /projects. `search` matches part of the name; `status` filters.
 export function listProjects(db, { search = '', status = null } = {}) {
   const rows = db.prepare(`SELECT * FROM hub_projects
@@ -64,7 +75,7 @@ export function listProjects(db, { search = '', status = null } = {}) {
       WHEN 'available' THEN 3 ELSE 4 END, building IS NULL, building, level, name`)
     .all(`%${search.trim()}%`, status, status);
   // waiting for a project that hasn't started construction: not shown at all yet
-  return rows.filter((p) => p.status !== 'available' || unlockState(db, p.unlocked_by).state !== 'hidden')
+  return rows.filter((p) => !isHiddenProject(db, p))
     .map((p) => ({ ...p, costs: getCosts(db, p.id), blockedBy: missingPrerequisite(db, p) }));
 }
 
@@ -124,7 +135,7 @@ export function checkProposal(db, discordId, projectName) {
     throw new GameError('You need at least one character to propose projects. Add one with `/character add`.');
   }
   const project = findProject(db, projectName);
-  if (unlockState(db, project.unlocked_by).state === 'hidden') {
+  if (isHiddenProject(db, project)) {
     throw new GameError(`There's no project called "${String(projectName).trim()}". See \`/projects\`.`);
   }
   if (project.status !== 'available') {
