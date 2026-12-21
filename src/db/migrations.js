@@ -87,6 +87,17 @@ export const migrations = [
     name: 'quest events',
     sql: 'ALTER TABLE quests ADD COLUMN event_id TEXT;', // the Discord server event for the session
   },
+  {
+    version: 8,
+    name: 'active players and over-full quests',
+    sql: `
+      ALTER TABLE players ADD COLUMN last_active_at TEXT;  -- ISO time of their last command or button
+      ALTER TABLE players ADD COLUMN left_at TEXT;         -- ISO time we noticed they left the Discord server
+      -- everyone who already plays starts out active, so the first votes after the update still work
+      UPDATE players SET last_active_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now');
+      ALTER TABLE quests ADD COLUMN over_cap_notified INTEGER NOT NULL DEFAULT 0;  -- DM told it went over max players
+      ALTER TABLE quests ADD COLUMN cap_reminder_sent INTEGER NOT NULL DEFAULT 0;  -- the week-before reminder went out`,
+  },
 ];
 
 export function migrate(db) {

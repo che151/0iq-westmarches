@@ -92,11 +92,19 @@ function queueFullMessage(db) {
 
 // ---- Voting ---------------------------------------------------------------
 
-// Who may vote: registered players with at least one character (banned players and PCs don't count).
-export function eligibleVoterIds(db) {
+// Who may vote: registered players with at least one character, still in the server
+// (banned players and PCs don't count). With `activeDays`, only those who used the bot in that many days.
+export function eligibleVoterIds(db, { activeDays = null, now = new Date() } = {}) {
+  const since = activeDays ? new Date(now.getTime() - activeDays * 86400000).toISOString() : null;
   return new Set(db.prepare(`SELECT DISTINCT p.discord_id FROM players p
     JOIN characters c ON c.player_id = p.id AND c.banned_at IS NULL
-    WHERE p.banned_at IS NULL`).all().map((r) => r.discord_id));
+    WHERE p.banned_at IS NULL AND p.left_at IS NULL
+      AND (? IS NULL OR p.last_active_at >= ?)`).all(since, since).map((r) => r.discord_id));
+}
+
+// Yes votes a poll needs right now: a share of the ACTIVE players with a character.
+export function votesNeededNow(db, { fraction = 0.5, activeDays = null, now = new Date() } = {}) {
+  return votesNeeded(eligibleVoterIds(db, { activeDays, now }).size, fraction);
 }
 
 // Yes votes needed: at least `fraction` of the eligible players, rounded up (minimum 1).
@@ -178,7 +186,7 @@ export function startCancelVote(db, projectId, { channelId, messageId, endsAt })
 
 // Same rules as a proposal. Outcomes: 'cancelled', 'kept', 'open', or 'gone' (the project
 // was paid for and started, or was cancelled by a DM, while the vote ran).
-export function countCancelVote(db, projectId, { yesVoterIds, closed = false, now = new Date(), fraction = 0.5 }) {
+export function countCancelVote(db, projectId, { yesVoterIds, closed = false, now = new Date(), fraction = 0.5, activeDays = null }) {
   return transaction(db, () => {
     const project = getProject(db, projectId);
     if (!project?.cancel_poll_message_id) return { outcome: 'gone', project };
@@ -186,8 +194,10 @@ export function countCancelVote(db, projectId, { yesVoterIds, closed = false, no
       clearCancelPoll(db, projectId);
       return { outcome: 'gone', project };
     }
-    const eligible = eligibleVoterIds(db);
-    const yes = [...new Set(yesVoterIds)].filter((id) => eligible.has(id)).length;
+    // Every player with a PC may vote; the threshold only counts the active ones.
+    const voters = eligibleVoterIds(db, { now });
+    const yes = [...new Set(yesVoterIds)].filter((id) => voters.has(id)).length;
+    const eligible = eligibleVoterIds(db, { activeDays, now });
     const needed = votesNeeded(eligible.size, fraction);
     if (yes >= needed) {
       backToAvailable(db, projectId);
@@ -210,12 +220,14 @@ export function approve(db, projectId, now = new Date()) {
 // `closed` is true when Discord says the poll is over. Returns the outcome:
 // 'approved' (enough yes votes), 'rejected' (closed without enough), 'queue_full' (enough
 // votes, but another project took the queue spot first; it can be proposed again), or 'open'.
-export function countVote(db, projectId, { yesVoterIds, closed = false, now = new Date(), fraction = 0.5 }) {
+export function countVote(db, projectId, { yesVoterIds, closed = false, now = new Date(), fraction = 0.5, activeDays = null }) {
   return transaction(db, () => {
     const project = getProject(db, projectId);
     if (project?.status !== 'voting') return { outcome: 'gone', project };
-    const eligible = eligibleVoterIds(db);
-    const yes = [...new Set(yesVoterIds)].filter((id) => eligible.has(id)).length;
+    // Every player with a PC may vote; the threshold only counts the active ones.
+    const voters = eligibleVoterIds(db, { now });
+    const yes = [...new Set(yesVoterIds)].filter((id) => voters.has(id)).length;
+    const eligible = eligibleVoterIds(db, { activeDays, now });
     const needed = votesNeeded(eligible.size, fraction);
     let outcome = 'open';
     if (yes >= needed && queueIsFull(db)) {

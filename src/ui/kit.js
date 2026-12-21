@@ -73,4 +73,8 @@ export const SHORTCUTS = {
 };
 export const open = (command) => button(cid(command, 'open'), SHORTCUTS[command]);
 
+// A plain private message with shortcut buttons under it, e.g. the bot's DM when a DM gives you items.
+// The buttons work in DMs too: they open the screen as a new message there.
+export const note = (content, ...shortcuts) => ({ content, components: [row(shortcuts.map(open))] });
+
 export { ButtonStyle };

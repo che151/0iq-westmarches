@@ -72,7 +72,7 @@ export async function projectTick(client, ctx) {
   for (const project of db.prepare("SELECT * FROM hub_projects WHERE status = 'voting'").all()) {
     try {
       const poll = await readPoll(client, project.poll_channel_id, project.poll_message_id);
-      const r = countVote(db, project.id, { ...poll, now, fraction: config.voteFraction });
+      const r = countVote(db, project.id, { ...poll, now, fraction: config.voteFraction, activeDays: config.activeDays });
       if (r.outcome === 'approved') {
         if (poll.message && !poll.closed) await poll.message.poll.end().catch(() => {});
         approved.push(project.id);
@@ -95,7 +95,7 @@ export async function projectTick(client, ctx) {
   for (const project of db.prepare('SELECT * FROM hub_projects WHERE cancel_poll_message_id IS NOT NULL').all()) {
     try {
       const poll = await readPoll(client, project.cancel_poll_channel_id, project.cancel_poll_message_id);
-      const r = countCancelVote(db, project.id, { ...poll, now, fraction: config.voteFraction });
+      const r = countCancelVote(db, project.id, { ...poll, now, fraction: config.voteFraction, activeDays: config.activeDays });
       if (['cancelled', 'gone'].includes(r.outcome) && poll.message && !poll.closed) {
         await poll.message.poll.end().catch(() => {});
       }

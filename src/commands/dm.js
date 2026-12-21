@@ -1,5 +1,5 @@
 import { ActionRowBuilder, ModalBuilder, SlashCommandBuilder, TextInputBuilder, TextInputStyle } from 'discord.js';
-import { ButtonStyle, button, card, cid, COLORS, line, open, row, text, view } from '../ui/kit.js';
+import { ButtonStyle, button, card, cid, COLORS, line, note, open, row, text, view } from '../ui/kit.js';
 import { dmGive, isCoins, searchItemNames } from '../game/inventory.js';
 import { GameError } from '../game/errors.js';
 import { formatCoins } from '../game/money.js';
@@ -11,7 +11,7 @@ import {
 import { isAdmin, requireAdmin, requireDm } from './util.js';
 import { nextReset } from '../game/time.js';
 import { fundProjects, tellWaiting } from '../projectWatch.js';
-import { logAction, showQty, takeFromPlayer } from '../game/staff.js';
+import { changeNotice, logAction, showQty, takeFromPlayer } from '../game/staff.js';
 import {
   CONTRIB_ACTIONS, contributionsView, contributionWidget, form, PLAYER_ACTIONS, playerCard, playerWidget,
 } from './staff-ui.js';
@@ -21,6 +21,7 @@ const target = (o) => o.setName('player').setDescription('Which player').setRequ
 const item = (o) => o.setName('item').setDescription('Item name, or "gold"').setRequired(true).setAutocomplete(true);
 const optional = (fn) => (o) => fn(o).setRequired(false);
 const project = (o) => o.setName('project').setDescription('Which project').setRequired(true).setAutocomplete(true);
+const reason = (o) => o.setName('reason').setDescription('Optional: why, e.g. "Drowned Lighthouse loot". The player sees it').setMaxLength(200);
 const amount = (o) => o.setName('amount')
   .setDescription('How many. For gold: "3 gp 5 sp", "250 cp" or just "3" for 3 gp').setRequired(true);
 
@@ -33,9 +34,9 @@ export const data = new SlashCommandBuilder()
     .setDescription('The latest contributions to the hub, to revert one made by mistake')
     .addUserOption((o) => o.setName('player').setDescription('Only this player\'s contributions')))
   .addSubcommand((s) => s.setName('give').setDescription('Give a player items or gold (leave item empty to search and pick several)')
-    .addUserOption(target).addStringOption(optional(item)).addStringOption(optional(amount)))
+    .addUserOption(target).addStringOption(optional(item)).addStringOption(optional(amount)).addStringOption(reason))
   .addSubcommand((s) => s.setName('take').setDescription('Take items or gold from a player (leave item empty to pick from their inventory)')
-    .addUserOption(target).addStringOption(optional(item)).addStringOption(optional(amount)))
+    .addUserOption(target).addStringOption(optional(item)).addStringOption(optional(amount)).addStringOption(reason))
   .addSubcommand((s) => s.setName('finish-craft')
     .setDescription("Finish a player's running craft right now (for testing or story reasons)")
     .addUserOption(target))
@@ -102,8 +103,7 @@ export async function execute(interaction, ctx) {
     const d = r.delivered[0];
     logAction(db, interaction.user.id, 'finish craft', { target: user.id, details: `${d.recipe_name} → +${d.output_qty} ${d.output_name}` });
     // tell the player too: the minute check only announces crafts it delivers itself
-    const sent = await user.send(`📦 A DM finished your **${d.recipe_name}**: +${d.output_qty} ${d.output_name}. ` +
-      'Check 🎒 Inventory.').then(() => true).catch(() => false); // they may have DMs closed
+    const sent = await user.send(note(`📦 A DM finished your **${d.recipe_name}**: +${d.output_qty} ${d.output_name}.`, 'inventory', 'status')).then(() => true).catch(() => false); // they may have DMs closed
     await interaction.reply(`You finished ${user}'s **${d.recipe_name}**: +${d.output_qty} ${d.output_name}.` +
       (sent ? ' They got a DM about it.' : " I couldn't DM them (their DMs may be closed), so tell them yourself."));
     return;
@@ -118,9 +118,12 @@ export async function execute(interaction, ctx) {
   const amt = interaction.options.getString('amount');
   if (!amt) throw new GameError('Say how many too, or leave the item empty to use the form.');
   const r = sub === 'give' ? dmGive(db, user.id, itemName, amt) : takeFromPlayer(db, user.id, itemName, amt);
-  logAction(db, interaction.user.id, sub, { target: user.id, details: showQty(r.item, r.qty) });
+  const why = interaction.options.getString('reason');
+  logAction(db, interaction.user.id, sub, { target: user.id, details: showQty(r.item, r.qty) + (why ? ` (${why})` : '') });
   const verb = sub === 'give' ? `gave **${show(r)}** to` : `took **${show(r)}** from`;
-  await interaction.reply(`You ${verb} ${user}. They now have ${showTotal(r)}.`);
+  const sent = await user.send(note(changeNotice(sub, interaction.user.id, `**${show(r)}**`, why), 'inventory')).then(() => true).catch(() => false);
+  await interaction.reply(`You ${verb} ${user}. They now have ${showTotal(r)}.` +
+    (sent ? ' They got a DM about it.' : " I couldn't DM them (their DMs may be closed)."));
 }
 
 // Changing the list of projects is for admins; deciding on a project is for any DM.

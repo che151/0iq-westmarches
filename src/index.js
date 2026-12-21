@@ -9,9 +9,11 @@ import { commands } from './commands/index.js';
 import { GameError, NotRegisteredError } from './game/errors.js';
 import { joinPrompt } from './commands/register.js';
 import { deliverCrafts } from './game/actions.js';
-import { getPlayer } from './game/players.js';
+import { getPlayer, touchPlayer } from './game/players.js';
 import { projectTick } from './projectWatch.js';
 import { makeAnnouncer } from './announce.js';
+import { note } from './ui/kit.js';
+import { membershipSweep, questTick } from './questWatch.js';
 
 requireConfig('token');
 if (!fs.existsSync(config.dbPath)) {
@@ -40,8 +42,8 @@ async function tick() {
   try {
     for (const d of deliverCrafts(db, { now: new Date(), ...clock })) {
       const user = await client.users.fetch(d.discord_id).catch(() => null);
-      await user?.send(`📦 Your **${d.recipe_name}** is finished: +${d.output_qty} ${d.output_name}. ` +
-        'Your daily action is free again.').catch(() => {}); // they may have DMs closed
+      await user?.send(note(`📦 Your **${d.recipe_name}** is finished: +${d.output_qty} ${d.output_name}. ` +
+        'Your daily action is free again.', 'inventory', 'status')).catch(() => {}); // they may have DMs closed
     }
   } catch (err) {
     console.error('Craft delivery failed:', err);
@@ -50,6 +52,16 @@ async function tick() {
     await projectTick(client, ctx);
   } catch (err) {
     console.error('Project check failed:', err);
+  }
+  try {
+    await questTick(client, ctx);
+  } catch (err) {
+    console.error('Quest check failed:', err);
+  }
+  try {
+    await membershipSweep(client, ctx);
+  } catch (err) {
+    console.error('Membership check failed:', err);
   }
   try {
     const file = dailyBackup(db, config.backupDir, {
@@ -89,13 +101,13 @@ client.on(Events.InteractionCreate, async (interaction) => {
   };
 
   // Banned players can still read the help, but nothing else (staff tools check their own roles).
-  if (!STAFF_COMMANDS.has(name)) {
-    const me = getPlayer(db, interaction.user.id);
-    if (me?.banned_at) {
-      return reply({ content: "🚫 You're banned from using the bot" + (me.ban_reason ? `: ${me.ban_reason}` : '.') +
-        ' Talk to an admin if you think this is a mistake.', flags: MessageFlags.Ephemeral }).catch(() => {});
-    }
+  const me = getPlayer(db, interaction.user.id);
+  if (!STAFF_COMMANDS.has(name) && me?.banned_at) {
+    return reply({ content: "🚫 You're banned from using the bot" + (me.ban_reason ? `: ${me.ban_reason}` : '.') +
+      ' Talk to an admin if you think this is a mistake.', flags: MessageFlags.Ephemeral }).catch(() => {});
   }
+  // Any command or button keeps a player active for the vote threshold.
+  if (me) touchPlayer(db, interaction.user.id);
 
   try {
     if (isWidget) await command.handleWidget(interaction, ctx);

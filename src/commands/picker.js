@@ -11,13 +11,13 @@
 import {
   ActionRowBuilder, ModalBuilder, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle,
 } from 'discord.js';
-import { ButtonStyle, button, card, cid, COLORS, line, open, paginate, row, table, text, view } from '../ui/kit.js';
+import { ButtonStyle, button, card, cid, COLORS, line, note, open, paginate, row, table, text, view } from '../ui/kit.js';
 import { GameError } from '../game/errors.js';
 import { addItem, removeItem } from '../game/inventory.js';
 import { addToHub, removeFromHub } from '../game/hub.js';
 import { formatCoins, parseCoins } from '../game/money.js';
 import { requirePlayer } from '../game/players.js';
-import { logAction, showQty } from '../game/staff.js';
+import { changeNotice, logAction, showQty } from '../game/staff.js';
 import { transaction } from '../db/index.js';
 import { isAdmin, requireAdmin, requireDm } from './util.js';
 import { fundProjects } from '../projectWatch.js';
@@ -250,12 +250,29 @@ export async function pickerWidget(interaction, ctx) {
       return show();
     case 'go': {
       if (!s.items.size) throw new GameError('The list is empty.');
+      if (['give', 'take'].includes(mode)) {
+        // ask for an optional reason first; the player sees it in their message
+        return interaction.showModal(new ModalBuilder().setCustomId(id(mode, dest, 'goform')).setTitle(`${mode === 'give' ? 'Give' : 'Take'}: reason`)
+          .addComponents(new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('reason')
+            .setLabel('Reason (optional, the player sees it)').setStyle(TextInputStyle.Short).setRequired(false)
+            .setMaxLength(200).setPlaceholder('The Drowned Lighthouse loot'))));
+      }
+    } // falls through: contributing and the hub fund don't ask for a reason
+    case 'goform': {
+      if (!s.items.size) throw new GameError('The list is empty.');
+      const why = action === 'goform' ? f('reason').trim() || null : null;
       const moved = commit(db, me, mode, dest, s);
       s.items.clear();
       const what = moved.map((g) => `**${g}**`).join(', ');
       if (mode !== 'contribute') {
         logAction(db, me, { give: 'give', take: 'take', hubadd: 'hub add', hubtake: 'hub take' }[mode],
-          { target: ['give', 'take'].includes(mode) ? dest : null, details: moved.join(', ') });
+          { target: ['give', 'take'].includes(mode) ? dest : null, details: moved.join(', ') + (why ? ` (${why})` : '') });
+      }
+      let told = '';
+      if (['give', 'take'].includes(mode)) {
+        const user = await interaction.client.users.fetch(dest).catch(() => null);
+        const sent = await user?.send(note(changeNotice(mode, me, what, why), 'inventory')).then(() => true).catch(() => false);
+        told = sent ? ' They got a DM about it.' : " I couldn't DM them (their DMs may be closed).";
       }
       if (mode === 'contribute') {
         await show(`✅ You gave ${what} to the hub. Thank you!`);
@@ -269,7 +286,7 @@ export async function pickerWidget(interaction, ctx) {
       }
       const { playerCard } = await import('./staff-ui.js');
       return interaction.update(playerCard(db, dest, { admin: isAdmin(interaction, config), clock,
-        notice: `${mode === 'give' ? '🎁 Gave' : '➖ Took'} ${what}.` }));
+        notice: `${mode === 'give' ? '🎁 Gave' : '➖ Took'} ${what}.${told}` }));
     }
     default:
   }

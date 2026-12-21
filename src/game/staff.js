@@ -181,3 +181,10 @@ export function revertContribution(db, id) {
     return c;
   });
 }
+
+// The private message a player gets when a DM gives or takes their things.
+export function changeNotice(kind, dmId, what, reason = null) {
+  const r = reason?.trim();
+  return (kind === 'give' ? `🎁 <@${dmId}> gave you ${what}.` : `➖ <@${dmId}> took ${what} from you.`) +
+    (r ? `\nReason: ${r}` : '');
+}
