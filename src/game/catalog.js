@@ -44,7 +44,7 @@ function clean(db, { name, type, rarity, description }, exceptId = null) {
     throw new GameError(`There's already an item called "${n}".`);
   }
   const t = String(type ?? '').trim().toLowerCase().slice(0, 30);
-  if (!t) throw new GameError('The item needs a type (herb, ore, gem, component…).');
+  if (!t) throw new GameError('The item needs a type: pick one from the list, or write a new one.');
   const r = rarity ? String(rarity).trim().toLowerCase() : null;
   if (r && !RARITIES.includes(r)) throw new GameError(`Rarity must be one of: ${RARITIES.join(', ')}.`);
   return { name: n, type: t, rarity: r, description: String(description ?? '').trim().slice(0, 500) || null };

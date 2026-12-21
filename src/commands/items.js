@@ -16,6 +16,7 @@ import { requireDm } from './util.js';
 const it = (action, arg) => cid('admin', 'it', action, arg);
 const toItems = () => button(it('home'), '◀ Items');
 const toMenu = () => button(cid('admin', 'menu'), '◀ Menu');
+const NEW_TYPE = '__new__';
 
 export function itemsView(db, search = null, notice = null) {
   const found = search ? searchItems(db, search) : db.prepare("SELECT * FROM items WHERE name != 'Coins' ORDER BY id DESC LIMIT 25").all();
@@ -77,12 +78,16 @@ function itemForm(db, item = null) {
     if (placeholder) t.setPlaceholder(placeholder);
     return t;
   };
-  const types = itemTypes(db).slice(0, 6).join(', ');
+  const types = itemTypes(db).slice(0, 24);
   return new ModalBuilder().setCustomId(it('form', item?.id ?? 'new')).setTitle(item ? `Edit ${item.name}`.slice(0, 45) : 'New item')
     .addLabelComponents(
       new LabelBuilder().setLabel('Name').setTextInputComponent(textInput('name', TextInputStyle.Short, item?.name, 'Moonpetal', 60, true)),
-      new LabelBuilder().setLabel('Type').setDescription(types ? `In use: ${types}`.slice(0, 100) : 'herb, ore, gem…')
-        .setTextInputComponent(textInput('type', TextInputStyle.Short, item?.category, 'herb', 30, true)),
+      new LabelBuilder().setLabel('Type').setStringSelectMenuComponent(new StringSelectMenuBuilder().setCustomId('type')
+        .setRequired(false).setMinValues(0).setMaxValues(1).setPlaceholder('Pick a type…')
+        .addOptions([...types.map((t) => ({ label: t[0].toUpperCase() + t.slice(1), value: t, default: t === item?.category })),
+          { label: '➕ A new type (write it below)', value: NEW_TYPE }])),
+      new LabelBuilder().setLabel('New type').setDescription('Only if the type is not in the list above.')
+        .setTextInputComponent(textInput('newtype', TextInputStyle.Short, null, 'scale, fungus…', 30, false)),
       new LabelBuilder().setLabel('Rarity').setStringSelectMenuComponent(new StringSelectMenuBuilder().setCustomId('rarity')
         .setRequired(false).setMinValues(0).setMaxValues(1)
         .addOptions(RARITIES.map((r) => ({ label: r[0].toUpperCase() + r.slice(1), value: r, default: r === item?.rarity })))),
@@ -113,7 +118,10 @@ export async function itemsWidget(interaction, ctx) {
     case 'edit': return interaction.showModal(itemForm(db, getItem(db, arg)));
     case 'form': {
       const f = (k) => interaction.fields.getTextInputValue(k);
-      const fields = { name: f('name'), type: f('type'), rarity: interaction.fields.getStringSelectValues('rarity')[0] ?? null,
+      // a written new type wins; otherwise the one picked from the list
+      const picked = interaction.fields.getStringSelectValues('type')[0];
+      const type = f('newtype').trim() || (picked === NEW_TYPE ? '' : picked);
+      const fields = { name: f('name'), type, rarity: interaction.fields.getStringSelectValues('rarity')[0] ?? null,
         description: f('description') };
       const item = arg === 'new' ? createItem(db, fields) : updateItem(db, arg, fields);
       logAction(db, me, arg === 'new' ? 'item create' : 'item edit', { details: item.name });
