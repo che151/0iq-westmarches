@@ -36,20 +36,23 @@ Needs Node.js 22.13 or newer (any later version, including 26, works). The datab
 | `/status` | Players | Whether your action is free today, and how long until the next one. The day resets at `DAY_RESET_HOUR` (default 7:00) in `TIMEZONE` |
 | `/dm reset-action` | DMs | Undo a player's action: a gather takes the item back, a running craft refunds the ingredients |
 | `/dm finish-craft` | DMs | Finish a player's running craft now (testing, or story reasons) |
-| `/admin sql query` | Admins | Run one SQL statement: reads show a table, changes ask for confirmation and make a backup first |
+| `/admin` | DMs, admins | The staff menu: player card, give, take, contributions, quests, approve/cancel/finish projects. Admins also get new/edit project, hub fund, staff log, SQL and the buttons to post the player and staff panels |
+| `/admin` → 🛠️ SQL | Admins | Run one SQL statement: reads show a table, changes ask for confirmation and make a backup first |
 | `/dm panel` | Admins | Post the welcome panel with buttons in the current channel |
 | `/quest new` | DMs | A step-by-step quest form: title, quest giver, description, type, continent, players (a range like `3-5`), suggested level, reward, and a 📅 date picker (day, hour, minutes and your own time zone; everyone sees the time converted to theirs), all optional except the title. **Post** puts it in the announcements channel |
 | `/quest mine` | DMs | Your quests: edit them, see sign-ups, close or reopen them |
 | `/dm player player` | DMs | A player's card: gold, items, PCs with sheet links and today's action. Buttons: 🎁 Give (search or browse items by type, pick up to 5 at a time, set how many, add gold, then give the whole list at once), ➖ Take (the same picker, over their inventory), ↩️ Undo action, ⏩ Finish craft. Admins also get ✏️ Rename, 🚫 Ban player, 📒 Log and a menu to ban or delete a PC |
 | `/dm contributions [player]` | DMs | The last 10 contributions to the hub (filter by player from a dropdown). Revert one made by mistake: it goes back to the player, but only if the hub still has all of it, so nothing already spent on a project can be taken back |
-| `/admin hub` | Admins | The hub fund with ➕ Add and ➖ Take, both with the same picker |
-| `/admin log` | Admins | Every DM/admin action (give, take, undo, bans, projects, SQL changes, declined quest sign-ups), newest first |
+| `/admin` → 🏦 Hub fund | Admins | The hub fund with ➕ Add and ➖ Take, both with the same picker |
+| `/admin` → 📒 Staff log | Admins | Every DM/admin action (give, take, undo, bans, projects, SQL changes, declined quest sign-ups), newest first |
 | `/dm give` / `/dm take` | DMs | Give or take items or gold, e.g. session loot. Gold amounts: `3 gp 5 sp`, `250 cp`, or `3` for 3 gp |
 | `/dm project form [project]` | DMs | A pop-up form to create a project, or edit one, with all its fields and costs (`50 gp; 10 Granite; 5 Iron Ingot`) |
 | `/dm project add / edit / cost / remove` | DMs | The same, one field at a time (`cost` with amount `0` removes a cost line) |
 | `/dm project approve / cancel / finish` | DMs | Skip a vote, stop a vote/approval/build (a build refunds the hub), or finish a build now |
 
-**Roles.** Admins are members with the `ADMIN_ROLE_NAME` role (default `Admin`), or server admins. They can do everything. DMs are members with the `DM_ROLE_NAME` role (default `DM`), for example players who start running sessions. They get the day-to-day tools: give/take, reset-action, finish-craft, and approve/cancel/finish projects. Only admins can post the panel, change the project list (form, add, edit, cost, remove) and use `/admin sql`.
+**Roles.** Admins are members with the `ADMIN_ROLE_NAME` role (default `Admin`), or server admins. They can do everything. DMs are members with the `DM_ROLE_NAME` role (default `DM`), for example players who start running sessions. They get the day-to-day tools: give/take, reset-action, finish-craft, and approve/cancel/finish projects. Only admins can post the panel, change the project list (form, add, edit, cost, remove) and use the SQL button.
+
+**Staff panel.** In a channel only DMs and admins can see, open `/admin` and press 📌 **Post staff panel here**. It posts the staff menu as a message there (and pins it, given Pin Messages). Anyone can press its buttons, but each one checks the role first, and the answers are private.
 
 **Quests.** A posted quest has two buttons. **✋ Sign up / change** lets a player pick one of their PCs (or withdraw). **🛡️ Sign-ups (DMs)** shows DMs who signed up, with character names and sheet links, and lets them decline a player. A declined player gets a DM from the bot telling them to talk to the DM directly, and can't sign up again unless a DM allows them back. Everything a button shows is private to whoever pressed it, and the public post updates its sign-up list on its own. Closing a quest stops new sign-ups.
 
@@ -57,7 +60,7 @@ Needs Node.js 22.13 or newer (any later version, including 26, works). The datab
 
 **Quest events.** When a quest with a session date is posted, the bot also creates a Discord server event (📅 Events at the top of the channel list) with the quest's title, details and a link to the post, so players can press "Interested" and get a reminder. Changing the quest or its date updates the event; removing the date deletes it. Closing sign-ups keeps it (the session still happens). Set `QUEST_EVENT_CHANNEL_ID` to a voice channel to put the events there; otherwise they're "somewhere else" events lasting `QUEST_SESSION_HOURS` (default 4).
 
-**Running SQL.** The database is one SQLite file, so you can open a copy with DB Browser for SQLite, or run `sqlite3 westmarches.db` on the server. From Discord, admins can use `/admin sql`. Reads show a table right away. Anything that would change data shows the statement with a **Run it** button first, and a backup is saved just before it runs.
+**Running SQL.** The database is one SQLite file, so you can open a copy with DB Browser for SQLite, or run `sqlite3 westmarches.db` on the server. From Discord, admins can use `/admin` → 🛠️ **SQL**. Reads show a table right away. Anything that would change data shows the statement with a **Run it** button first, and a backup is saved just before it runs.
 
 **The panel:** run `/dm panel` in a channel made for the bot. It posts a welcome card with buttons (👋 Join, 🎲 Actions, 👤 PCs, 🎒 Inventory, 📜 Recipes, 🏦 Hub, 🏛️ Projects, ❓ Help; contributing is under 🏦 Hub) and pins it if it has the Pin Messages permission. Players can do everything from there without learning a single command. Each button opens a private screen for whoever pressed it. The panel keeps working forever, even after the bot restarts.
 

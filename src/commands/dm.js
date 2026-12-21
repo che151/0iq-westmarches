@@ -130,15 +130,13 @@ export async function execute(interaction, ctx) {
 const ADMIN_PROJECT = new Set(['form', 'add', 'edit', 'cost', 'remove']);
 
 async function projectCommand(interaction, ctx) {
-  const { db, announce } = ctx;
+  const { db } = ctx;
   if (ADMIN_PROJECT.has(interaction.options.getSubcommand())) requireAdmin(interaction, ctx.config);
-  const announceHere = (text) => announce(interaction.channelId, { content: text }).catch(() => {});
   const sub = interaction.options.getSubcommand();
   const o = interaction.options;
   const name = o.getString('project');
   if (sub === 'form') return interaction.showModal(projectForm(name ? findProject(db, name) : null, db));
   let content;
-  let publicText = null;
   if (sub === 'add') {
     const p = addProject(db, {
       name: o.getString('name'), buildDays: o.getInteger('days'), description: o.getString('description'),
@@ -154,33 +152,51 @@ async function projectCommand(interaction, ctx) {
     content = `Set the cost of **${r.project.name}** to: ${r.costs.length ? r.costs.map(formatCost).join(', ') : 'nothing'}.`;
   } else if (sub === 'remove') {
     content = `Removed the project **${removeProject(db, name).name}**.`;
-  } else if (sub === 'approve') {
+  } else {
+    const r = await decideProject(interaction, ctx, sub, name);
+    await interaction.reply({ content: r.content, allowedMentions: { parse: [] } });
+    return r.after();
+  }
+  await interaction.reply({ content, allowedMentions: { parse: [] } });
+}
+
+// A DM decides on a project: 'approve' (skip the vote), 'cancel' (a build refunds the hub) or 'finish'.
+// Returns the answer for the DM, and `after` to run once answered (public news, paying for the queue).
+export async function decideProject(interaction, ctx, sub, name) {
+  const { db, announce } = ctx;
+  const announceHere = (t) => announce(interaction.channelId, { content: t }).catch(() => {});
+  if (sub === 'approve') {
     const p = dmApprove(db, name, { channelId: interaction.channelId });
     if (p.wasVoting) await endPoll(interaction, p.poll_channel_id, p.poll_message_id);
-    content = `You approved **${p.name}**. It'll be paid from the hub fund as soon as there's enough.`;
-    await interaction.reply(content);
-    await announceHere(`✅ The DMs approved **${p.name}**!`);
-    await fundProjects(ctx);
-    await tellWaiting(ctx, p.id);
-    return;
-  } else if (sub === 'cancel') {
+    return {
+      content: `You approved **${p.name}**. It'll be paid from the hub fund as soon as there's enough.`,
+      after: async () => {
+        await announceHere(`✅ The DMs approved **${p.name}**!`);
+        await fundProjects(ctx);
+        await tellWaiting(ctx, p.id);
+      },
+    };
+  }
+  if (sub === 'cancel') {
     const r = dmCancel(db, name);
     if (r.project.status === 'voting') await endPoll(interaction, r.project.poll_channel_id, r.project.poll_message_id);
     if (r.project.cancel_poll_message_id) {
       await endPoll(interaction, r.project.cancel_poll_channel_id, r.project.cancel_poll_message_id);
     }
-    content = `You cancelled **${r.project.name}**. It can be proposed again.` +
-      (r.refunded.length ? ` The hub fund got back ${r.refunded.map(formatCost).join(', ')}.` : '');
-    publicText = (`🚫 The DMs cancelled **${r.project.name}**.` +
-      (r.refunded.length ? ` The hub fund got back ${r.refunded.map(formatCost).join(', ')}.` : ''));
-  } else if (sub === 'finish') {
-    const p = dmFinish(db, name);
-    content = `You finished the construction of **${p.name}**.`;
-    publicText = `🎉 **${p.name}** is built!`;
+    const back = r.refunded.length ? ` The hub fund got back ${r.refunded.map(formatCost).join(', ')}.` : '';
+    return {
+      content: `You cancelled **${r.project.name}**. It can be proposed again.${back}`,
+      after: async () => { await announceHere(`🚫 The DMs cancelled **${r.project.name}**.${back}`); await fundProjects(ctx); },
+    };
   }
-  await interaction.reply({ content, allowedMentions: { parse: [] } });
-  if (publicText) await announceHere(publicText);
-  if (sub === 'finish' || sub === 'cancel') await fundProjects(ctx); // the builder may be free now
+  if (sub === 'finish') {
+    const p = dmFinish(db, name);
+    return {
+      content: `You finished the construction of **${p.name}**.`,
+      after: async () => { await announceHere(`🎉 **${p.name}** is built!`); await fundProjects(ctx); },
+    };
+  }
+  throw new Error(`Unknown project decision: ${sub}`);
 }
 
 // The welcome panel: a public message whose buttons open each screen privately for whoever presses them.
@@ -201,11 +217,11 @@ export function panelView(clock) {
   );
 }
 
-async function postPanel(interaction, clock) {
+export async function postPanel(interaction, clock, panel = panelView(clock)) {
   const channel = await interaction.client.channels.fetch(interaction.channelId);
   let message;
   try {
-    message = await channel.send(panelView(clock));
+    message = await channel.send(panel);
   } catch {
     return interaction.reply("I can't post in this channel. Give me View Channel and Send Messages here.");
   }
@@ -215,7 +231,7 @@ async function postPanel(interaction, clock) {
 }
 
 // One form for creating or editing a project, costs included.
-function projectForm(p, db) {
+export function projectForm(p, db) {
   const input = (id, label, style, { value, placeholder, required = false, max = 100 } = {}) => {
     const t = new TextInputBuilder().setCustomId(id).setLabel(label).setStyle(style).setRequired(required).setMaxLength(max);
     if (value) t.setValue(String(value));

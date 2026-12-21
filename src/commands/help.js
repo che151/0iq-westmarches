@@ -30,6 +30,7 @@ const PLAYER = [
 ];
 
 const DM = [
+  ['/admin', 'the staff menu: every DM tool below behind buttons (admins also get the admin tools)'],
   ['/quest new', 'write a quest step by step and post it; players sign up with a button'],
   ['/quest mine', 'your quests: edit them, see sign-ups, close or reopen them'],
   ['/dm player', "a player's card: inventory, PCs and today's action, with buttons to give, take, undo or finish"],
@@ -44,9 +45,10 @@ const ADMIN = [
   ['/dm project form', 'create or edit a project, costs included, in one form'],
   ['/dm project add · edit · cost · remove', 'the same, one field at a time'],
   ['/dm player (admin buttons)', 'rename a player, ban or unban them, ban or delete one of their PCs'],
-  ['/admin hub', 'add items or gold to the hub fund, or take them out'],
-  ['/admin log', 'everything DMs and admins did, newest first'],
-  ['/admin sql', 'run SQL on the database (changes ask for confirmation and make a backup first)'],
+  ['/admin → 📌 Post staff panel', 'post the staff menu in this channel (pin it in a DM-only channel)'],
+  ['/admin → 🏦 Hub fund', 'add items or gold to the hub fund, or take them out'],
+  ['/admin → 📒 Staff log', 'everything DMs and admins did, newest first'],
+  ['/admin → 🛠️ SQL', 'run SQL on the database (changes ask for confirmation and make a backup first)'],
 ];
 
 // A card instead of plain text: plain messages max out at 2000 characters, a card holds 4000.
