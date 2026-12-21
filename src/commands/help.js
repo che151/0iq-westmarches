@@ -35,6 +35,7 @@ const DM = [
   ['/quest mine', 'your quests: edit them, see sign-ups, close or reopen them'],
   ['/dm player', "a player's card: inventory, PCs and today's action, with buttons to give, take, undo or finish"],
   ['/dm give · take', 'items or gold, e.g. session loot (leave the item empty for a form or their inventory)'],
+  ['/admin → 📒 Staff log', 'what DMs did, filtered by player, dates or kind, with ↩️ Undo (DMs see their own and their quests\' players)'],
   ['/dm contributions', 'the last 10 hub contributions (filter by player) to revert one made by mistake'],
   ['/dm reset-action · finish-craft', "undo a player's action, or finish their craft now"],
   ['/dm project approve · cancel · finish', 'skip a vote, stop a project (a build refunds the hub), finish a build now'],
@@ -46,8 +47,9 @@ const ADMIN = [
   ['/dm project add · edit · cost · remove', 'the same, one field at a time'],
   ['/dm player (admin buttons)', 'rename a player, ban or unban them, ban or delete one of their PCs'],
   ['/admin → 📌 Post staff panel', 'post the staff menu in this channel (pin it in a DM-only channel)'],
+  ['/settings', 'change channels, reset hour, vote share, active days, role names… right away, no restart'],
+  ['/admin → 💾 Send me a backup', 'a fresh copy of the database as a file, only to you'],
   ['/admin → 🏦 Hub fund', 'add items or gold to the hub fund, or take them out'],
-  ['/admin → 📒 Staff log', 'everything DMs and admins did, newest first'],
   ['/admin → 🛠️ SQL', 'run SQL on the database (changes ask for confirmation and make a backup first)'],
 ];
 

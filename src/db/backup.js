@@ -1,6 +1,7 @@
 // Copies of the database, one per game day, in BACKUP_DIR. The oldest are deleted
 // so only the last BACKUP_KEEP days are kept.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 const DAILY = /^westmarches-(\d{4}-\d{2}-\d{2})\.db$/;
@@ -32,4 +33,12 @@ export function manualBackup(db, dir, now = new Date()) {
   for (let n = 2; fs.existsSync(file); n++) file = path.join(dir, `manual-${stamp}-${n}.db`);
   copyTo(db, file);
   return file;
+}
+
+// A fresh copy in a temporary folder, to send to an admin. Delete it once sent.
+export function backupToTemp(db, now = new Date()) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wm-backup-'));
+  const file = path.join(dir, `westmarches-${now.toISOString().slice(0, 16).replace(/[:T]/g, '-')}.db`);
+  copyTo(db, file);
+  return { file, size: fs.statSync(file).size, cleanup: () => fs.rmSync(dir, { recursive: true, force: true }) };
 }

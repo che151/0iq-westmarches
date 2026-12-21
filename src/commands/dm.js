@@ -119,7 +119,8 @@ export async function execute(interaction, ctx) {
   if (!amt) throw new GameError('Say how many too, or leave the item empty to use the form.');
   const r = sub === 'give' ? dmGive(db, user.id, itemName, amt) : takeFromPlayer(db, user.id, itemName, amt);
   const why = interaction.options.getString('reason');
-  logAction(db, interaction.user.id, sub, { target: user.id, details: showQty(r.item, r.qty) + (why ? ` (${why})` : '') });
+  logAction(db, interaction.user.id, sub, { target: user.id, details: showQty(r.item, r.qty) + (why ? ` (${why})` : ''),
+    undo: { type: sub, player: user.id, items: [[r.item.id, r.qty]] } });
   const verb = sub === 'give' ? `gave **${show(r)}** to` : `took **${show(r)}** from`;
   const sent = await user.send(note(changeNotice(sub, interaction.user.id, `**${show(r)}**`, why), 'inventory')).then(() => true).catch(() => false);
   await interaction.reply(`You ${verb} ${user}. They now have ${showTotal(r)}.` +

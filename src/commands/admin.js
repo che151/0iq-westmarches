@@ -8,12 +8,13 @@ import { isAdmin, requireAdmin, requireDm } from './util.js';
 import { logAction } from '../game/staff.js';
 import { ADMIN_WIDGETS, adminWidget } from './staff-ui.js';
 import { menuView, menuWidget } from './menu.js';
+import { logWidget } from './log.js';
 
 // /admin opens the staff menu (DMs see their tools, admins see everything). The same menu can be
 // posted as a pinned message in a DM channel ("Post staff panel"); its buttons check roles when pressed.
 export const data = new SlashCommandBuilder()
   .setName('admin')
-  .setDescription('The DM and admin menu: players, quests, projects, hub fund, log, SQL');
+  .setDescription('The DM and admin menu: players, quests, projects, log, settings, backups, SQL');
 
 const MAX_CHARS = 3200; // what fits in one card with room to spare
 const code = (sql) => '```sql\n' + (sql.length > 900 ? `${sql.slice(0, 900)}…` : sql) + '\n```';
@@ -60,6 +61,7 @@ export async function handleWidget(interaction, ctx) {
   const { db, config } = ctx;
   const [, action, token] = interaction.customId.split(':');
   if (action === 'menu' || action === 'm') return menuWidget(interaction, ctx);
+  if (action === 'lg') return logWidget(interaction, ctx);
   requireAdmin(interaction, config);
   if (ADMIN_WIDGETS.has(action)) return adminWidget(interaction, ctx);
   const job = pending.get(token);

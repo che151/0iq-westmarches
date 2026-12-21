@@ -281,12 +281,14 @@ export async function pickerWidget(interaction, ctx) {
       }
       if (!s.items.size) throw new GameError('The list is empty.');
       const why = action === 'goform' ? f('reason').trim() || null : null;
+      const undoItems = [...s.items];
       const moved = commit(db, me, mode, dest, s);
       s.items.clear();
       const what = moved.map((g) => `**${g}**`).join(', ');
       if (mode !== 'contribute') {
         logAction(db, me, { give: 'give', take: 'take', hubadd: 'hub add', hubtake: 'hub take' }[mode],
-          { target: ['give', 'take'].includes(mode) ? dest : null, details: moved.join(', ') + (why ? ` (${why})` : '') });
+          { target: ['give', 'take'].includes(mode) ? dest : null, details: moved.join(', ') + (why ? ` (${why})` : ''),
+            undo: { type: mode, player: ['give', 'take'].includes(mode) ? dest : undefined, items: undoItems } });
       }
       let told = '';
       if (['give', 'take'].includes(mode)) {

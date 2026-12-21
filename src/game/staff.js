@@ -1,6 +1,6 @@
 // What DMs and admins can do to players, PCs and the hub fund, and the log of it all.
 import { GameError } from './errors.js';
-import { findItem, getQty, isCoins, removeItem } from './inventory.js';
+import { addItem, findItem, getQty, isCoins, removeItem } from './inventory.js';
 import { addToHub, hubQty, removeFromHub } from './hub.js';
 import { parseCoins, formatCoins } from './money.js';
 import { requirePlayer } from './players.js';
@@ -8,18 +8,103 @@ import { transaction } from '../db/index.js';
 
 // ---- the log ----------------------------------------------------------------------
 
-export function logAction(db, actorId, action, { target = null, details = null } = {}) {
-  db.prepare('INSERT INTO staff_log (actor_id, action, target_id, details) VALUES (?, ?, ?, ?)')
-    .run(actorId, action, target, details);
+// `undo`: how to reverse it, for the Undo button (see undoEntry). Leave it out for things that can't be undone.
+export function logAction(db, actorId, action, { target = null, details = null, undo = null } = {}) {
+  return db.prepare('INSERT INTO staff_log (actor_id, action, target_id, details, undo) VALUES (?, ?, ?, ?, ?)')
+    .run(actorId, action, target, details, undo ? JSON.stringify(undo) : null).lastInsertRowid;
 }
 
-export function recentLog(db, { page = 0, size = 15, target = null } = {}) {
-  const where = target ? 'WHERE target_id = ?' : '';
-  const args = target ? [target] : [];
-  const total = db.prepare(`SELECT COUNT(*) AS n FROM staff_log ${where}`).get(...args).n;
-  const rows = db.prepare(`SELECT * FROM staff_log ${where} ORDER BY id DESC LIMIT ? OFFSET ?`)
-    .all(...args, size, page * size);
-  return { rows, total, pages: Math.max(1, Math.ceil(total / size)) };
+// The log, newest first. Filters: target (a player's Discord id), from/to ('YYYY-MM-DD', inclusive, UTC),
+// action. `viewer`: a DM's Discord id limits it to what they did, and to players in their quests.
+export function recentLog(db, { page = 0, size = 15, target = null, from = null, to = null, action = null, viewer = null } = {}) {
+  const where = [];
+  const args = [];
+  if (target) { where.push('target_id = ?'); args.push(target); }
+  if (from) { where.push('at >= ?'); args.push(`${from} 00:00:00`); }
+  if (to) { where.push('at <= ?'); args.push(`${to} 23:59:59`); }
+  if (action) { where.push('action = ?'); args.push(action); }
+  if (viewer) {
+    where.push(`(actor_id = ? OR target_id IN (SELECT p.discord_id FROM quest_signups s
+      JOIN quests q ON q.id = s.quest_id JOIN players p ON p.id = s.player_id WHERE q.dm_discord_id = ?))`);
+    args.push(viewer, viewer);
+  }
+  const w = where.length ? `WHERE ${where.join(' AND ')}` : '';
+  const total = db.prepare(`SELECT COUNT(*) AS n FROM staff_log ${w}`).get(...args).n;
+  const pages = Math.max(1, Math.ceil(total / size));
+  const p = Math.min(Math.max(0, page), pages - 1);
+  const rows = db.prepare(`SELECT * FROM staff_log ${w} ORDER BY id DESC LIMIT ? OFFSET ?`).all(...args, size, p * size);
+  return { rows, total, pages, page: p };
+}
+
+// The kinds of entries in the log, for the filter dropdown.
+export function logActions(db) {
+  return db.prepare('SELECT action, COUNT(*) AS n FROM staff_log GROUP BY action ORDER BY action').all();
+}
+
+export function getLogEntry(db, id) {
+  const e = db.prepare('SELECT * FROM staff_log WHERE id = ?').get(Number(id));
+  if (!e) throw new GameError('That log entry no longer exists.');
+  return e;
+}
+
+// Can this person undo this entry? Admins: anything undoable. DMs: what they did themselves.
+export function canUndo(e, { actorId, admin }) {
+  return Boolean(e.undo) && !e.undone_at && (admin || e.actor_id === actorId);
+}
+
+// Reverses a logged change, e.g. takes back what a DM gave. Throws a friendly error if it can't
+// (the player already used the items). Marks the entry as undone and logs the undo itself.
+export function undoEntry(db, id, { actorId, admin = false }) {
+  return transaction(db, () => {
+    const e = getLogEntry(db, id);
+    if (e.undone_at) throw new GameError('That was already undone.');
+    if (!e.undo) throw new GameError("That kind of entry can't be undone.");
+    if (!canUndo(e, { actorId, admin })) throw new GameError('DMs can only undo what they did themselves. Ask an admin.');
+    const u = JSON.parse(e.undo);
+    const item = (itemId) => db.prepare('SELECT * FROM items WHERE id = ?').get(itemId);
+    const list = (items) => items.map(([itemId, qty]) => showQty(item(itemId), qty)).join(', ');
+    let done;
+    switch (u.type) {
+      case 'give': {
+        const pl = requirePlayer(db, u.player, 'That player');
+        for (const [itemId, qty] of u.items) {
+          const have = getQty(db, pl.id, itemId);
+          if (have < qty) {
+            throw new GameError(`${pl.name} only has ${showQty(item(itemId), have)} left, so ${showQty(item(itemId), qty)} can't be taken back.`);
+          }
+          removeItem(db, pl.id, itemId, qty);
+        }
+        done = `took back ${list(u.items)}`;
+        break;
+      }
+      case 'take': {
+        const pl = requirePlayer(db, u.player, 'That player');
+        for (const [itemId, qty] of u.items) addItem(db, pl.id, itemId, qty);
+        done = `gave back ${list(u.items)}`;
+        break;
+      }
+      case 'hubadd':
+        for (const [itemId, qty] of u.items) {
+          if (hubQty(db, itemId) < qty) throw new GameError(`The hub fund doesn't have ${showQty(item(itemId), qty)} any more.`);
+          removeFromHub(db, itemId, qty);
+        }
+        done = `took ${list(u.items)} back out of the hub fund`;
+        break;
+      case 'hubtake':
+        for (const [itemId, qty] of u.items) addToHub(db, itemId, qty);
+        done = `put ${list(u.items)} back in the hub fund`;
+        break;
+      case 'ban player': unbanPlayer(db, u.player); done = 'unbanned'; break;
+      case 'unban player': banPlayer(db, u.player, u.reason ?? null); done = 'banned again'; break;
+      case 'ban PC': done = `unbanned ${unbanCharacter(db, u.pc).name}`; break;
+      case 'unban PC': done = `banned ${banCharacter(db, u.pc, u.reason ?? null).name} again`; break;
+      case 'rename player': renamePlayer(db, u.player, u.old); done = `renamed back to ${u.old}`; break;
+      default: throw new GameError("That kind of entry can't be undone.");
+    }
+    db.prepare('UPDATE staff_log SET undone_at = CURRENT_TIMESTAMP WHERE id = ?').run(e.id);
+    logAction(db, actorId, 'undo', { target: e.target_id, details: `#${e.id} ${e.action}: ${done}` });
+    return { entry: e, done };
+  });
 }
 
 // ---- amounts ------------------------------------------------------------------------

@@ -8,7 +8,7 @@
 // Its widgets are "admin:menu" and "admin:m:<action>:<arg>" (routed here from admin.js).
 // The menu only calls the same game functions as the slash commands: no rules live here.
 import {
-  ActionRowBuilder, ModalBuilder, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle, UserSelectMenuBuilder,
+  ActionRowBuilder, MessageFlags, ModalBuilder, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle, UserSelectMenuBuilder,
 } from 'discord.js';
 import { ButtonStyle, button, card, cid, COLORS, line, row, text, view } from '../ui/kit.js';
 import { GameError } from '../game/errors.js';
@@ -17,7 +17,10 @@ import { createDraft } from '../game/quests.js';
 import { logAction } from '../game/staff.js';
 import { requirePlayer } from '../game/players.js';
 import { isAdmin, requireAdmin, requireDm } from './util.js';
-import { contributionsView, hubAdminView, logView, playerCard } from './staff-ui.js';
+import { contributionsView, hubAdminView, playerCard } from './staff-ui.js';
+import { logView, resetLogFilters } from './log.js';
+import { settingsView } from './settings.js';
+import { backupToTemp } from '../db/backup.js';
 import { pickerView } from './picker.js';
 import { mineView, wizardView } from './quest.js';
 import { decideProject, postPanel, projectForm } from './dm.js';
@@ -26,6 +29,7 @@ import { sqlAnswer } from './admin.js';
 
 const m = (action, arg) => cid('admin', 'm', action, arg);
 const toMenu = () => button(cid('admin', 'menu'), '◀ Menu');
+const UPLOAD_LIMIT = 10 * 1024 * 1024; // what any server can receive as a file
 
 // What each project decision can be used on.
 const DECISIONS = {
@@ -52,10 +56,11 @@ export function menuView({ admin = false, panel = false } = {}) {
         button(m('pick', 'take'), '➖ Take', ButtonStyle.Danger),
         button(m('pick', 'contribs'), '↩️ Hub contributions'),
       ),
-      text('**📜 Quests**'),
+      text('**📜 Quests and the log**'),
       row(
         button(m('questnew'), '➕ New quest', ButtonStyle.Success),
         button(m('questmine'), '📜 My quests', ButtonStyle.Primary),
+        button(m('log'), '📒 Staff log'),
       ),
       text('**🏛️ Hub projects**'),
       row(Object.entries(DECISIONS).map(([k, d]) => button(m('proj', k), d.label))),
@@ -65,10 +70,11 @@ export function menuView({ admin = false, panel = false } = {}) {
         button(m('projnew'), '➕ New project', ButtonStyle.Success),
         button(m('projedit'), '✏️ Edit project'),
         button(m('hub'), '🏦 Hub fund'),
-        button(m('log'), '📒 Staff log'),
+        button(m('settings'), '⚙️ Settings'),
         button(m('sql'), '🛠️ SQL', ButtonStyle.Danger),
       ),
       showAdmin && row(
+        button(m('backup'), '💾 Send me a backup'),
         button(m('panel'), '📌 Post player panel here'),
         button(m('staffpanel'), '📌 Post staff panel here'),
       )),
@@ -119,7 +125,7 @@ const sqlModal = () => new ModalBuilder().setCustomId(m('sqlform')).setTitle('Ru
     .setStyle(TextInputStyle.Paragraph).setRequired(true).setMaxLength(4000)
     .setPlaceholder('SELECT * FROM players')));
 
-const ADMIN_ACTIONS = new Set(['projnew', 'projedit', 'projeditpick', 'hub', 'log', 'sql', 'sqlform', 'panel', 'staffpanel']);
+const ADMIN_ACTIONS = new Set(['projnew', 'projedit', 'projeditpick', 'hub', 'settings', 'backup', 'sql', 'sqlform', 'panel', 'staffpanel']);
 
 export async function menuWidget(interaction, ctx) {
   const { db, config, clock } = ctx;
@@ -178,7 +184,26 @@ export async function menuWidget(interaction, ctx) {
         'Shows the first 25. For others, use /dm project form.'));
     case 'projeditpick': return interaction.showModal(projectForm(getProject(db, Number(interaction.values[0])), db));
     case 'hub': return show(hubAdminView(db));
-    case 'log': return show(logView(db, { back: toMenu() }));
+    case 'log':
+      resetLogFilters(me);
+      return show(logView(db, { me, admin }));
+    case 'settings': return show(settingsView(db, config));
+    case 'backup': {
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral }); // copying and uploading can take a moment
+      const b = backupToTemp(db);
+      try {
+        if (b.size > UPLOAD_LIMIT) {
+          return interaction.editReply(`The database is ${(b.size / 1048576).toFixed(1)} MB, too big to send here. ` +
+            `Daily backups are in \`${config.backupDir}\` on the server.`);
+        }
+        await interaction.editReply({ content: `💾 A fresh copy of the database (${(b.size / 1024).toFixed(0)} KB). ` +
+          'Open it with DB Browser for SQLite. Keep it private: it has every player in it.', files: [b.file] });
+        logAction(db, me, 'backup download');
+      } finally {
+        b.cleanup();
+      }
+      return undefined;
+    }
     case 'sql': return interaction.showModal(sqlModal());
     case 'sqlform': return sqlAnswer(interaction, ctx, interaction.fields.getTextInputValue('sql'));
     case 'panel': return postPanel(interaction, clock);

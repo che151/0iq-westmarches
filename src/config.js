@@ -1,4 +1,6 @@
-// All settings come from environment variables (.env locally, the host's secrets in production).
+// Settings come from environment variables (.env locally, the host's secrets in production).
+// Admins can change most of them from the settings wizard; those changes are kept in the database
+// and applied on top of these on startup (src/game/settings.js).
 const env = process.env;
 
 export const config = {
@@ -18,6 +20,8 @@ export const config = {
   questEventChannelId: env.QUEST_EVENT_CHANNEL_ID || null,
   questSessionHours: Number(env.QUEST_SESSION_HOURS || 4), // event length, when it isn't in a voice channel
   voteFraction: Number(env.VOTE_FRACTION || 0.5), // share of eligible players whose yes approves a project
+  // Errors, failed backups and other things admins should see. Empty = only the console.
+  staffChannelId: env.STAFF_CHANNEL_ID || null,
   activeDays: Number(env.ACTIVE_DAYS || 30), // only players who used the bot in this many days count for the vote threshold
 };
 
