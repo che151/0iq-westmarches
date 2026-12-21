@@ -82,6 +82,11 @@ export const migrations = [
         details   TEXT
       );`,
   },
+  {
+    version: 7,
+    name: 'quest events',
+    sql: 'ALTER TABLE quests ADD COLUMN event_id TEXT;', // the Discord server event for the session
+  },
 ];
 
 export function migrate(db) {
