@@ -142,6 +142,7 @@ export function hubAdminView(db, notice = null) {
       button(cid('admin', 'hubgive'), '➕ Add to the fund', ButtonStyle.Success),
       button(cid('admin', 'hubtake'), '➖ Take from the fund', ButtonStyle.Danger, !items.length),
       button(cid('admin', 'log', 0), '📒 Log'),
+      button(cid('admin', 'menu'), '◀ Menu'),
     ),
   );
 }
@@ -250,7 +251,7 @@ export async function adminWidget(interaction, ctx) {
     case 'hub': return interaction.update(hubAdminView(db));
     case 'hubgive': return interaction.update(pickerView(db, me, 'hubadd', 'hub'));
     case 'hubtake': return interaction.update(pickerView(db, me, 'hubtake', 'hub'));
-    case 'log': return interaction.update(logView(db, { page: Math.max(0, Number(extra) || 0), back: button(cid('admin', 'hub'), '🏦 Hub fund') }));
+    case 'log': return interaction.update(logView(db, { page: Math.max(0, Number(extra) || 0), back: button(cid('admin', 'menu'), '◀ Menu') }));
     default:
   }
 }

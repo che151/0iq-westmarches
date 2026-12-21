@@ -419,7 +419,7 @@ export function saveProjectForm(db, id, { name, buildingLevel, days, description
     const { building, level } = parseBuildingLevel(buildingLevel);
     const buildDays = Number(String(days).trim());
     if (!Number.isInteger(buildDays) || buildDays < 1) throw new GameError('Build days must be a whole number of 1 or more.');
-    const lines = parseCostList(costs);
+    const lines = costs === undefined ? null : parseCostList(costs); // undefined: leave the costs as they are
     let p;
     if (id == null) {
       p = addProject(db, { name, building, level, buildDays, description: description?.trim() || null });
@@ -437,7 +437,9 @@ export function saveProjectForm(db, id, { name, buildingLevel, days, description
         WHERE id = ?`).run(clean, building, level, buildDays, description?.trim() || null, id);
     }
     const current = getProject(db, p.id);
-    if (['building', 'built'].includes(current.status)) {
+    if (lines === null) {
+      // costs are set separately (the cost picker)
+    } else if (['building', 'built'].includes(current.status)) {
       // Already paid: the cost lines must stay exactly the same
       const key = (list) => JSON.stringify(list.map((c) => [c.item_id, c.qty]).sort());
       const wanted = lines.map((c) => {
@@ -453,6 +455,23 @@ export function saveProjectForm(db, id, { name, buildingLevel, days, description
     }
     const after = getCosts(db, p.id);
     return { project: getProject(db, p.id), costs: after };
+  });
+}
+
+// Replaces all the costs of a project at once (the cost picker). `list`: [{ item_id, qty }].
+export function replaceCosts(db, projectId, list) {
+  return transaction(db, () => {
+    const p = getProject(db, projectId);
+    if (!p) throw new GameError('That project no longer exists.');
+    if (['building', 'built'].includes(p.status)) {
+      throw new GameError(`**${p.name}** is already ${p.status === 'built' ? 'built' : 'paid for'}; its costs can't change.`);
+    }
+    db.prepare('DELETE FROM project_costs WHERE project_id = ?').run(p.id);
+    for (const c of list) {
+      if (!Number.isInteger(c.qty) || c.qty <= 0) throw new GameError('Every cost needs an amount above 0.');
+      db.prepare('INSERT INTO project_costs (project_id, item_id, qty) VALUES (?, ?, ?)').run(p.id, c.item_id, c.qty);
+    }
+    return { project: p, costs: getCosts(db, p.id) };
   });
 }
 

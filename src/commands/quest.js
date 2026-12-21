@@ -76,7 +76,7 @@ async function afterSignupChange(interaction, { db, config }, id) {
 
 // ---- The DM wizard ------------------------------------------------------------------
 
-function wizardView(db, q, notice = null) {
+export function wizardView(db, q, notice = null) {
   const draft = q.status === 'draft';
   const select = (action, placeholder, options, current) => new StringSelectMenuBuilder()
     .setCustomId(cid('quest', action, q.id)).setPlaceholder(placeholder)
@@ -183,7 +183,7 @@ function whenView(db, q, clock, notice = null) {
   );
 }
 
-function mineView(db, discordId) {
+export function mineView(db, discordId) {
   const quests = questsOf(db, discordId);
   const icon = { draft: '📝', open: '📣', closed: '🔒' };
   return view(

@@ -4,18 +4,16 @@ import { manualBackup } from '../db/backup.js';
 import { runWrite, tryRead } from '../db/sql.js';
 import { GameError } from '../game/errors.js';
 import { ButtonStyle, button, card, cid, COLORS, line, row, table, text, view } from '../ui/kit.js';
-import { requireAdmin } from './util.js';
+import { isAdmin, requireAdmin, requireDm } from './util.js';
 import { logAction } from '../game/staff.js';
-import { ADMIN_WIDGETS, adminWidget, hubAdminView, logView } from './staff-ui.js';
+import { ADMIN_WIDGETS, adminWidget } from './staff-ui.js';
+import { menuView, menuWidget } from './menu.js';
 
+// /admin opens the staff menu (DMs see their tools, admins see everything). The same menu can be
+// posted as a pinned message in a DM channel ("Post staff panel"); its buttons check roles when pressed.
 export const data = new SlashCommandBuilder()
   .setName('admin')
-  .setDescription('Admin tools')
-  .addSubcommand((s) => s.setName('sql').setDescription('Run SQL on the database. Changes ask for confirmation first')
-    .addStringOption((o) => o.setName('query').setDescription('One SQL statement, e.g. SELECT * FROM players')
-      .setRequired(true).setMaxLength(4000)))
-  .addSubcommand((s) => s.setName('hub').setDescription('The hub fund, with buttons to add or take items and gold'))
-  .addSubcommand((s) => s.setName('log').setDescription('What DMs and admins did: give, take, bans, projects…'));
+  .setDescription('The DM and admin menu: players, quests, projects, hub fund, log, SQL');
 
 const MAX_CHARS = 3200; // what fits in one card with room to spare
 const code = (sql) => '```sql\n' + (sql.length > 900 ? `${sql.slice(0, 900)}…` : sql) + '\n```';
@@ -38,15 +36,15 @@ function resultView(sql, { columns, rows }) {
     text(`-# ${rows.length} row${rows.length === 1 ? '' : 's'}` + (shown < rows.length ? `, showing the first ${shown}. Add a WHERE or LIMIT to see others.` : ''))));
 }
 
-export async function execute(interaction, { db, config }) {
-  requireAdmin(interaction, config);
-  const sub = interaction.options.getSubcommand();
-  if (sub === 'hub') return interaction.reply(hubAdminView(db));
-  if (sub === 'log') return interaction.reply(logView(db, {}));
-  const sql = interaction.options.getString('query');
+export async function execute(interaction, { config }) {
+  requireDm(interaction, config);
+  await interaction.reply(menuView({ admin: isAdmin(interaction, config) }));
+}
+
+// Runs one SQL statement: a read shows the rows, a change asks for confirmation first.
+export async function sqlAnswer(interaction, { config }, sql) {
   const r = tryRead(config.dbPath, sql);
   if (!r.write) return interaction.reply(resultView(sql, r));
-
   const token = randomUUID().slice(0, 8);
   pending.set(token, { sql: r.statement, user: interaction.user.id, expires: Date.now() + 5 * 60 * 1000 });
   await interaction.reply(view(
@@ -60,14 +58,15 @@ export async function execute(interaction, { db, config }) {
 
 export async function handleWidget(interaction, ctx) {
   const { db, config } = ctx;
-  requireAdmin(interaction, config);
   const [, action, token] = interaction.customId.split(':');
+  if (action === 'menu' || action === 'm') return menuWidget(interaction, ctx);
+  requireAdmin(interaction, config);
   if (ADMIN_WIDGETS.has(action)) return adminWidget(interaction, ctx);
   const job = pending.get(token);
   pending.delete(token);
   if (action === 'drop') return interaction.update(view(card(COLORS.stone, text('Cancelled. Nothing changed.'))));
   if (!job || job.expires < Date.now() || job.user !== interaction.user.id) {
-    throw new GameError('That confirmation has expired. Run the command again.');
+    throw new GameError('That confirmation has expired. Run the SQL again from the menu.');
   }
   const backup = manualBackup(db, config.backupDir);
   const r = runWrite(db, job.sql);
