@@ -46,7 +46,7 @@ Needs Node.js 22.13 or newer (any later version, including 26, works). The datab
 | `/admin` → 🏦 Hub fund | Admins | The hub fund with ➕ Add and ➖ Take, both with the same picker |
 | `/admin` → 📒 Staff log | Admins | Every DM/admin action (give, take, undo, bans, projects, SQL changes, declined quest sign-ups), newest first |
 | `/dm give` / `/dm take` | DMs | Give or take items or gold, e.g. session loot. Gold amounts: `3 gp 5 sp`, `250 cp`, or `3` for 3 gp |
-| `/dm project form [project]` | DMs | A pop-up form to create a project, or edit one, with all its fields and costs (`50 gp; 10 Granite; 5 Iron Ingot`) |
+| `/dm project form [project]` | DMs | A pop-up form to create or edit a project; then **💰 Set costs** opens the item picker (search, pick, set amounts, save) |
 | `/dm project add / edit / cost / remove` | DMs | The same, one field at a time (`cost` with amount `0` removes a cost line) |
 | `/dm project approve / cancel / finish` | DMs | Skip a vote, stop a vote/approval/build (a build refunds the hub), or finish a build now |
 

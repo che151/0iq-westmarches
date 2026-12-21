@@ -115,3 +115,20 @@ test('the message a player gets when a DM gives or takes', () => {
     '🎁 <@7> gave you **3 Iron Ore**.\nReason: Lighthouse loot');
   assert.equal(changeNotice('take', '7', '**1 gp**'), '➖ <@7> took **1 gp** from you.');
 });
+
+test('replacing all of a project\'s costs at once, only before it is paid', async (t) => {
+  const { replaceCosts, getCosts, saveProjectForm } = await import('../src/game/projects.js');
+  const { db } = setup(t, 1);
+  const p = db.prepare("SELECT * FROM hub_projects WHERE status = 'available' LIMIT 1").get();
+  const coins = db.prepare("SELECT id FROM items WHERE name = 'Coins'").get().id;
+  const iron = db.prepare("SELECT id FROM items WHERE name = 'Iron Ore'").get().id;
+  replaceCosts(db, p.id, [{ item_id: coins, qty: 500 }, { item_id: iron, qty: 3 }]);
+  assert.deepEqual(getCosts(db, p.id).map((c) => [c.name, c.qty]), [['Coins', 500], ['Iron Ore', 3]]);
+  // the form without a costs box leaves the costs alone
+  saveProjectForm(db, p.id, { name: p.name, buildingLevel: `${p.building} ${p.level}`, days: '2', description: 'x' });
+  assert.equal(getCosts(db, p.id).length, 2);
+  replaceCosts(db, p.id, []);
+  assert.equal(getCosts(db, p.id).length, 0);
+  db.prepare("UPDATE hub_projects SET status = 'building' WHERE id = ?").run(p.id);
+  assert.throws(() => replaceCosts(db, p.id, []), /can't change/);
+});

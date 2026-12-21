@@ -5,7 +5,7 @@ import { GameError } from '../game/errors.js';
 import { formatCoins } from '../game/money.js';
 import { finishCraftNow, resetAction } from '../game/actions.js';
 import {
-  addProject, dmApprove, dmCancel, dmFinish, editProject, findProject, formatCost, getCosts, removeProject,
+  addProject, dmApprove, dmCancel, dmFinish, editProject, findProject, formatCost, removeProject,
   saveProjectForm, setCost,
 } from '../game/projects.js';
 import { isAdmin, requireAdmin, requireDm } from './util.js';
@@ -238,7 +238,6 @@ export function projectForm(p, db) {
     if (placeholder) t.setPlaceholder(placeholder);
     return new ActionRowBuilder().addComponents(t);
   };
-  const costs = p ? getCosts(db, p.id).map(formatCost).join('; ') : '';
   return new ModalBuilder().setCustomId(cid('dm', 'projectform', p?.id ?? 'new'))
     .setTitle(p ? `Edit ${p.name}`.slice(0, 45) : 'New hub project')
     .addComponents(
@@ -247,8 +246,6 @@ export function projectForm(p, db) {
         { value: p?.building ? `${p.building} ${p.level}` : '', placeholder: 'Forge 3', max: 60 }),
       input('days', 'Days to build', TextInputStyle.Short, { value: p?.build_days ?? 1, required: true, max: 3 }),
       input('description', 'Description', TextInputStyle.Paragraph, { value: p?.description, max: 500 }),
-      input('costs', 'Costs, separated by ; or new lines', TextInputStyle.Paragraph,
-        { value: costs, placeholder: '50 gp; 10 Granite; 5 Iron Ingot', max: 1000 }),
     );
 }
 
@@ -262,7 +259,7 @@ export async function handleWidget(interaction, ctx) {
   if (action !== 'projectform') return;
   const f = (k) => interaction.fields.getTextInputValue(k);
   const r = saveProjectForm(db, id === 'new' ? null : Number(id), {
-    name: f('name'), buildingLevel: f('building'), days: f('days'), description: f('description'), costs: f('costs'),
+    name: f('name'), buildingLevel: f('building'), days: f('days'), description: f('description'),
   });
   const p = r.project;
   logAction(db, interaction.user.id, id === 'new' ? 'project create' : 'project edit', { details: p.name });
@@ -272,7 +269,11 @@ export async function handleWidget(interaction, ctx) {
       (p.building ? `${p.building}, level ${p.level}` : 'One-off upgrade') + ` · ${p.build_days} day${p.build_days === 1 ? '' : 's'} to build`),
     p.description && text(`*${p.description}*`),
     line(),
-    text(`**Cost:** ${r.costs.length ? r.costs.map(formatCost).join(' · ') : 'nothing'}`))));
+    text(`**Cost:** ${r.costs.length ? r.costs.map(formatCost).join(' · ') : 'nothing yet'}`)),
+  row(
+    button(cid('dm', 'pk', 'open', 'projcost', p.id), '💰 Set costs', ButtonStyle.Primary, ['building', 'built'].includes(p.status)),
+    button(cid('admin', 'menu'), '◀ Menu'),
+  )));
 }
 
 // Close the Discord poll of a project the DM decided on.

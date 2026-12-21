@@ -8,6 +8,7 @@
 //   hubadd     admin → the hub fund   (any item)
 //   hubtake    the hub fund → nowhere (from the fund)
 //   contribute a player → the hub fund (from their own inventory; free, no action used)
+//   projcost   admin sets what a hub project costs (any item; the list replaces the old costs)
 import {
   ActionRowBuilder, ModalBuilder, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle,
 } from 'discord.js';
@@ -21,6 +22,7 @@ import { changeNotice, logAction, showQty } from '../game/staff.js';
 import { transaction } from '../db/index.js';
 import { isAdmin, requireAdmin, requireDm } from './util.js';
 import { fundProjects } from '../projectWatch.js';
+import { getCosts, getProject, replaceCosts } from '../game/projects.js';
 
 const PAGE = 25; // a dropdown holds 25 options
 const PICK = 5; // a form holds 5 fields: one "how many" per picked item
@@ -36,6 +38,8 @@ const MODES = {
     title: () => '➖ Take from the hub fund' },
   contribute: { ns: 'contribute', role: null, source: 'player', color: COLORS.gold, verb: '🤝 Contribute',
     title: () => '🤝 Contribute to the hub fund' },
+  projcost: { ns: 'dm', role: 'admin', source: 'catalog', color: COLORS.gold, verb: '💾 Save costs', setAmounts: true,
+    title: (d, db) => `💰 Costs of ${getProject(db, Number(d))?.name ?? 'a project'}` },
 };
 
 // The list being built, per person and screen. Kept in memory: a restart just empties it.
@@ -93,7 +97,8 @@ export function pickerView(db, userId, mode, dest, notice = null) {
 
   return view(
     card(m.color,
-      text(`## ${m.title(dest)}` + (notice ? `\n${notice}` : '') +
+      text(`## ${m.title(dest, db)}` + (notice ? `\n${notice}` : '') +
+        (m.setAmounts ? '\n-# Picking an item again changes its amount. **Save costs** replaces the old costs with this list.' : '') +
         (mode === 'contribute' ? '\n-# Free: it doesn\'t use your daily action.' : '')),
       text(intro),
       p.items.length && line(),
@@ -123,10 +128,10 @@ export function pickerView(db, userId, mode, dest, notice = null) {
       .setPlaceholder('Take something off the list…')
       .addOptions(list.slice(0, 25).map((x) => ({ label: showQty(x.item, x.qty).slice(0, 100), value: String(x.item.id) })))),
     row(
-      button(id(mode, dest, 'go'), `${m.verb}${list.length ? ` (${list.length})` : ''}`, ButtonStyle.Success, !list.length),
+      button(id(mode, dest, 'go'), `${m.verb}${list.length ? ` (${list.length})` : ''}`, ButtonStyle.Success, !list.length && !m.setAmounts),
       list.length && button(id(mode, dest, 'empty'), '🗑️ Empty the list'),
       mode === 'contribute' ? [open('hub'), open('projects')]
-        : button(mode.startsWith('hub') ? cid('admin', 'hub') : cid('dm', 'card', dest), '◀ Back'),
+        : button(mode.startsWith('hub') ? cid('admin', 'hub') : mode === 'projcost' ? cid('admin', 'menu') : cid('dm', 'card', dest), '◀ Back'),
     ),
   );
 }
@@ -151,8 +156,8 @@ function readQty(text, row) {
   return n;
 }
 
-function addToList(s, row, qty) {
-  const total = (s.items.get(row.id) ?? 0) + qty;
+function addToList(s, row, qty, replace = false) {
+  const total = (replace ? 0 : s.items.get(row.id) ?? 0) + qty;
   if (row.have != null && total > row.have) {
     throw new GameError(`There ${row.have === 1 ? 'is' : 'are'} only ${qtyText(row, row.have)}` +
       `${row.name === 'Coins' ? '' : ` ${row.name}`} (${qtyText(row, total)} on the list).`);
@@ -198,20 +203,25 @@ export async function pickerWidget(interaction, ctx) {
     ?? (m.source === 'catalog' ? itemById(db, itemId) : null);
 
   switch (action) {
-    case 'open': return show();
+    case 'open':
+      if (mode === 'projcost') { // start from the current costs
+        s.items = new Map(getCosts(db, Number(dest)).map((c) => [c.item_id, c.qty]));
+      }
+      return show();
     case 'pick': {
       const picked = interaction.values.map(rowOf).filter(Boolean);
       return interaction.showModal(new ModalBuilder().setCustomId(id(mode, dest, 'qty', picked.map((r) => r.id).join(',')))
         .setTitle('How many?').addComponents(picked.map((r) => input(`q${r.id}`,
           r.have != null ? `${r.name} (there are ${r.have})` : r.name,
-          { value: r.have != null ? '' : '1', placeholder: r.have != null ? 'A number, or all' : '', max: 8 }))));
+          { value: r.have != null ? '' : m.setAmounts ? qtyText(r, s.items.get(r.id) ?? 1) : '1',
+            placeholder: r.have != null ? 'A number, or all' : '', max: 8 }))));
     }
     case 'qty': {
       const ids = String(extra).split(',').filter(Boolean);
       for (const itemId of ids) {
         const r = rowOf(itemId);
         if (!r) throw new GameError('One of those items is no longer there.');
-        addToList(s, { ...r, have: r.have ?? null }, readQty(f(`q${itemId}`), { ...r, have: r.have ?? null }));
+        addToList(s, { ...r, have: r.have ?? null }, readQty(f(`q${itemId}`), { ...r, have: r.have ?? null }), m.setAmounts);
       }
       return show(`Added ${ids.length} item${ids.length === 1 ? '' : 's'} to the list.`);
     }
@@ -239,7 +249,7 @@ export async function pickerWidget(interaction, ctx) {
     case 'goldform': {
       const gold = m.source === 'catalog' ? { ...coinsItem(db), have: null } : sourceRows(db, mode, dest).find((r) => r.name === 'Coins');
       if (!gold) throw new GameError('There is no gold to take.');
-      addToList(s, gold, readQty(f('amount'), gold));
+      addToList(s, gold, readQty(f('amount'), gold), m.setAmounts);
       return show();
     }
     case 'remove':
@@ -259,6 +269,16 @@ export async function pickerWidget(interaction, ctx) {
       }
     } // falls through: contributing and the hub fund don't ask for a reason
     case 'goform': {
+      if (mode === 'projcost') {
+        const r = replaceCosts(db, Number(dest), [...s.items].map(([itemId, qty]) => ({ item_id: itemId, qty })));
+        s.items.clear();
+        logAction(db, me, 'project costs', { details: `${r.project.name}: ${r.costs.map((c) => showQty({ name: c.name }, c.qty)).join(', ') || 'nothing'}` });
+        await interaction.update(view(card(COLORS.green, text(`## 💰 Costs of ${r.project.name} saved
+` +
+          (r.costs.length ? r.costs.map((c) => `• ${showQty({ name: c.name }, c.qty)}`).join('\n') : 'It costs nothing now.'))),
+        row(button(id(mode, dest, 'open'), '💰 Change again'), button(cid('admin', 'menu'), '◀ Menu'))));
+        return fundProjects(ctx); // a queued project may be affordable now
+      }
       if (!s.items.size) throw new GameError('The list is empty.');
       const why = action === 'goform' ? f('reason').trim() || null : null;
       const moved = commit(db, me, mode, dest, s);

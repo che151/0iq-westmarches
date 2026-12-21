@@ -42,7 +42,7 @@ const DM = [
 
 const ADMIN = [
   ['/dm panel', 'post the welcome panel with buttons in this channel'],
-  ['/dm project form', 'create or edit a project, costs included, in one form'],
+  ['/dm project form', 'create or edit a project in a form, then 💰 Set costs picks the items'],
   ['/dm project add · edit · cost · remove', 'the same, one field at a time'],
   ['/dm player (admin buttons)', 'rename a player, ban or unban them, ban or delete one of their PCs'],
   ['/admin → 📌 Post staff panel', 'post the staff menu in this channel (pin it in a DM-only channel)'],
