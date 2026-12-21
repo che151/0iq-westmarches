@@ -13,6 +13,8 @@ import { getPlayer, touchPlayer } from './game/players.js';
 import { projectTick } from './projectWatch.js';
 import { makeAnnouncer } from './announce.js';
 import { note } from './ui/kit.js';
+import { makeReporter } from './report.js';
+import { loadSettings } from './game/settings.js';
 import { membershipSweep, questTick } from './questWatch.js';
 
 requireConfig('token');
@@ -22,12 +24,14 @@ if (!fs.existsSync(config.dbPath)) {
   console.log(`Created a new database at ${config.dbPath}`);
 }
 const db = openDb(config.dbPath);
+loadSettings(db, config, clock); // changes made with /settings win over .env
 const byName = new Map(commands.map((c) => [c.data.name, c]));
 const STAFF_COMMANDS = new Set(['dm', 'admin', 'help', 'ping']);
 
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 const announce = makeAnnouncer(client, config);
-const ctx = { db, config, clock, announce };
+const report = makeReporter(client, config);
+const ctx = { db, config, clock, announce, report };
 
 // Every minute: deliver crafts whose day has come (and tell their owners by DM),
 // count project polls, pay for approved projects, finish builds, and back up the database once a day.
@@ -46,22 +50,22 @@ async function tick() {
         'Your daily action is free again.', 'inventory', 'status')).catch(() => {}); // they may have DMs closed
     }
   } catch (err) {
-    console.error('Craft delivery failed:', err);
+    await report('Craft delivery failed', err);
   }
   try {
     await projectTick(client, ctx);
   } catch (err) {
-    console.error('Project check failed:', err);
+    await report('Project check failed (polls, funding, builds)', err);
   }
   try {
     await questTick(client, ctx);
   } catch (err) {
-    console.error('Quest check failed:', err);
+    await report('Quest check failed', err);
   }
   try {
     await membershipSweep(client, ctx);
   } catch (err) {
-    console.error('Membership check failed:', err);
+    await report('Daily check of who left the server failed', err);
   }
   try {
     const file = dailyBackup(db, config.backupDir, {
@@ -69,7 +73,7 @@ async function tick() {
     });
     if (file) console.log(`Backed up the database to ${file}`);
   } catch (err) {
-    console.error('Backup failed:', err);
+    await report('The daily backup failed', err);
   }
 }
 
@@ -115,7 +119,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
   } catch (err) {
     // GameErrors are normal "you can't do that" answers; anything else is a bug.
     const isGame = err instanceof GameError;
-    if (!isGame) console.error(`${isWidget ? interaction.customId : `/${name}`} failed:`, err);
+    if (!isGame) report(`${isWidget ? `A button (${interaction.customId.split(':').slice(0, 2).join(':')})` : `/${name}`} failed for ${interaction.user.tag ?? interaction.user.id}`, err);
     const answer = err instanceof NotRegisteredError ? { ...joinPrompt(), flags: joinPrompt().flags | MessageFlags.Ephemeral } : {
       content: isGame ? err.message : 'Something went wrong on my side. Please tell a DM.',
       flags: MessageFlags.Ephemeral,

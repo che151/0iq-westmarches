@@ -98,6 +98,18 @@ export const migrations = [
       ALTER TABLE quests ADD COLUMN over_cap_notified INTEGER NOT NULL DEFAULT 0;  -- DM told it went over max players
       ALTER TABLE quests ADD COLUMN cap_reminder_sent INTEGER NOT NULL DEFAULT 0;  -- the week-before reminder went out`,
   },
+  {
+    version: 9,
+    name: 'settings and undo in the staff log',
+    sql: `
+      CREATE TABLE settings (               -- changed from the settings wizard; win over .env
+        key   TEXT PRIMARY KEY,
+        value TEXT                          -- as typed; NULL = deliberately empty (e.g. no channel)
+      );
+      ALTER TABLE staff_log ADD COLUMN undo TEXT;       -- JSON: how to reverse it, if it can be
+      ALTER TABLE staff_log ADD COLUMN undone_at TEXT;  -- set once someone pressed Undo
+      CREATE INDEX staff_log_target ON staff_log(target_id);`,
+  },
 ];
 
 export function migrate(db) {

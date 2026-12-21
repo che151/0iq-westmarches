@@ -10,10 +10,11 @@ import { listCharacters, requirePlayer } from '../game/players.js';
 import { formatWait } from '../game/time.js';
 import {
   banCharacter, banPlayer, deleteCharacter, getCharacter, getContribution, recentContributions, revertContribution, hubItems, logAction, playerItems,
-  recentLog, renamePlayer, showQty, unbanCharacter, unbanPlayer,
+  renamePlayer, showQty, unbanCharacter, unbanPlayer,
 } from '../game/staff.js';
 import { isAdmin, requireAdmin, requireDm } from './util.js';
 import { pickerView } from './picker.js';
+import { logView, resetLogFilters } from './log.js';
 
 // SQLite's CURRENT_TIMESTAMP ("2026-12-21 10:00:00", UTC) or an ISO time
 const ts = (time, style) => `<t:${Math.floor(Date.parse(time.includes('T') ? time : `${time.replace(' ', 'T')}Z`) / 1000)}:${style}>`;
@@ -105,26 +106,6 @@ function pcView(db, discordId, id, notice = null) {
   );
 }
 
-// ---- the log ---------------------------------------------------------------------------
-
-export function logView(db, { page = 0, target = null, back = null }) {
-  const r = recentLog(db, { page, target });
-  const p = Math.min(page, r.pages - 1);
-  const lines = r.rows.map((e) => `${ts(e.at, 'd')} ${ts(e.at, 't')} · <@${e.actor_id}> **${e.action}**` +
-    (e.target_id ? ` → <@${e.target_id}>` : '') + (e.details ? `: ${e.details}` : ''));
-  const ns = target ? ['dm', 'log', target] : ['admin', 'log'];
-  return view(
-    card(COLORS.stone, text(`## 📒 Staff log${target ? ` for <@${target}>` : ''}\n` +
-      (lines.length ? lines.join('\n') : '*Nothing logged yet.*')),
-    text(`-# Newest first · page ${p + 1}/${r.pages} · ${r.total} entries`)),
-    row(
-      button(cid(...ns, p - 1), '◀', ButtonStyle.Secondary, p <= 0),
-      button(cid(...ns, p + 1), '▶', ButtonStyle.Secondary, p >= r.pages - 1),
-      back,
-    ),
-  );
-}
-
 // ---- the hub fund (admins) ----------------------------------------------------------------
 
 export function hubAdminView(db, notice = null) {
@@ -141,7 +122,7 @@ export function hubAdminView(db, notice = null) {
     row(
       button(cid('admin', 'hubgive'), '➕ Add to the fund', ButtonStyle.Success),
       button(cid('admin', 'hubtake'), '➖ Take from the fund', ButtonStyle.Danger, !items.length),
-      button(cid('admin', 'log', 0), '📒 Log'),
+      button(cid('admin', 'lg', 'open'), '📒 Log'),
       button(cid('admin', 'menu'), '◀ Menu'),
     ),
   );
@@ -154,7 +135,7 @@ export function hubAdminView(db, notice = null) {
 export const PLAYER_ACTIONS = new Set(['card', 'give', 'take', 'reset', 'finish',
   'rename', 'renameform', 'ban', 'banform', 'unban', 'pc', 'pcban', 'pcbanform', 'pcunban', 'pcdel', 'pcdelyes', 'log']);
 const ADMIN_ONLY = new Set(['rename', 'renameform', 'ban', 'banform', 'unban', 'pc', 'pcban', 'pcbanform', 'pcunban',
-  'pcdel', 'pcdelyes', 'log']);
+  'pcdel', 'pcdelyes']);
 
 export async function playerWidget(interaction, { db, config, clock }) {
   const [, action, target, extra] = interaction.customId.split(':');
@@ -163,7 +144,7 @@ export async function playerWidget(interaction, { db, config, clock }) {
   const admin = isAdmin(interaction, config);
   const me = interaction.user.id;
   const f = (k) => interaction.fields.getTextInputValue(k);
-  const log = (what, details) => logAction(db, me, what, { target, details });
+  const log = (what, details, undo = null) => logAction(db, me, what, { target, details, undo });
   const back = (notice) => interaction.update(playerCard(db, target, { admin, clock, notice }));
 
   switch (action) {
@@ -192,31 +173,34 @@ export async function playerWidget(interaction, { db, config, clock }) {
     }
     case 'renameform': {
       const r = renamePlayer(db, target, f('name'));
-      log('rename player', `${r.old} → ${r.player.name}`);
+      log('rename player', `${r.old} → ${r.player.name}`, { type: 'rename player', player: target, old: r.old });
       return back(`✏️ Renamed from **${r.old}**.`);
     }
     case 'ban': return interaction.showModal(form(cid('dm', 'banform', target), 'Ban this player',
       [['reason', 'Reason (they will see it)', { required: false, max: 200, long: true }]]));
     case 'banform': {
       const p = banPlayer(db, target, f('reason'));
-      log('ban player', p.ban_reason);
+      log('ban player', p.ban_reason, { type: 'ban player', player: target });
       return back("🚫 Banned. They can't use the player commands until you unban them.");
     }
-    case 'unban':
+    case 'unban': {
+      const reason = requirePlayer(db, target, 'That player').ban_reason;
       unbanPlayer(db, target);
-      log('unban player');
+      log('unban player', null, { type: 'unban player', player: target, reason });
       return back('✅ Unbanned.');
+    }
     case 'pc': return interaction.update(pcView(db, target, interaction.values[0]));
     case 'pcban': return interaction.showModal(form(cid('dm', 'pcbanform', target, extra), 'Ban this PC',
       [['reason', 'Reason (shown to the player)', { required: false, max: 200, long: true }]]));
     case 'pcbanform': {
       const c = banCharacter(db, extra, f('reason'));
-      log('ban PC', c.name + (c.ban_reason ? `: ${c.ban_reason}` : ''));
+      log('ban PC', c.name + (c.ban_reason ? `: ${c.ban_reason}` : ''), { type: 'ban PC', pc: c.id });
       return interaction.update(pcView(db, target, extra, '🚫 Banned.'));
     }
     case 'pcunban': {
+      const reason = getCharacter(db, extra).ban_reason;
       const c = unbanCharacter(db, extra);
-      log('unban PC', c.name);
+      log('unban PC', c.name, { type: 'unban PC', pc: c.id, reason });
       return interaction.update(pcView(db, target, extra, '✅ Unbanned.'));
     }
     case 'pcdel': {
@@ -232,15 +216,15 @@ export async function playerWidget(interaction, { db, config, clock }) {
       return back(`🗑️ Deleted **${c.name}**.`);
     }
     case 'log':
-      return interaction.update(logView(db, { page: Math.max(0, Number(extra) || 0), target,
-        back: button(cid('dm', 'card', target), '◀ Back') }));
+      resetLogFilters(me, { target });
+      return interaction.update(logView(db, { me, admin }));
     default:
   }
 }
 
 // ---- /admin widgets (hub fund, log) ------------------------------------------------------------
 
-export const ADMIN_WIDGETS = new Set(['hub', 'hubgive', 'hubtake', 'log']);
+export const ADMIN_WIDGETS = new Set(['hub', 'hubgive', 'hubtake']);
 
 export async function adminWidget(interaction, ctx) {
   const { db } = ctx;
@@ -251,7 +235,6 @@ export async function adminWidget(interaction, ctx) {
     case 'hub': return interaction.update(hubAdminView(db));
     case 'hubgive': return interaction.update(pickerView(db, me, 'hubadd', 'hub'));
     case 'hubtake': return interaction.update(pickerView(db, me, 'hubtake', 'hub'));
-    case 'log': return interaction.update(logView(db, { page: Math.max(0, Number(extra) || 0), back: button(cid('admin', 'menu'), '◀ Menu') }));
     default:
   }
 }

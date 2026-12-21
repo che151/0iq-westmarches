@@ -44,13 +44,17 @@ Needs Node.js 22.13 or newer (any later version, including 26, works). The datab
 | `/dm player player` | DMs | A player's card: gold, items, PCs with sheet links and today's action. Buttons: 🎁 Give (search or browse items by type, pick up to 5 at a time, set how many, add gold, then give the whole list at once), ➖ Take (the same picker, over their inventory), ↩️ Undo action, ⏩ Finish craft. Admins also get ✏️ Rename, 🚫 Ban player, 📒 Log and a menu to ban or delete a PC |
 | `/dm contributions [player]` | DMs | The last 10 contributions to the hub (filter by player from a dropdown). Revert one made by mistake: it goes back to the player, but only if the hub still has all of it, so nothing already spent on a project can be taken back |
 | `/admin` → 🏦 Hub fund | Admins | The hub fund with ➕ Add and ➖ Take, both with the same picker |
-| `/admin` → 📒 Staff log | Admins | Every DM/admin action (give, take, undo, bans, projects, SQL changes, declined quest sign-ups), newest first |
+| `/admin` → 📒 Staff log | DMs, admins | Every DM/admin action, newest first, filtered by player, dates or kind. ↩️ Undo for gives, takes, hub fund changes, bans and renames. Admins see everything; DMs see what they did and what happened to players in their quests |
+| `/settings` | Admins | Change settings without a restart: time zone, reset hour, vote share, active days, channels (announcements, staff, quest events), quest event length, role names, backups kept. Stored in the database, they win over `.env` |
+| `/admin` → 💾 Send me a backup | Admins | A fresh copy of the database as a private file |
 | `/dm give` / `/dm take` | DMs | Give or take items or gold, e.g. session loot. Gold amounts: `3 gp 5 sp`, `250 cp`, or `3` for 3 gp |
 | `/dm project form [project]` | DMs | A pop-up form to create or edit a project; then **💰 Set costs** opens the item picker (search, pick, set amounts, save) |
 | `/dm project add / edit / cost / remove` | DMs | The same, one field at a time (`cost` with amount `0` removes a cost line) |
 | `/dm project approve / cancel / finish` | DMs | Skip a vote, stop a vote/approval/build (a build refunds the hub), or finish a build now |
 
 **Roles.** Admins are members with the `ADMIN_ROLE_NAME` role (default `Admin`), or server admins. They can do everything. DMs are members with the `DM_ROLE_NAME` role (default `DM`), for example players who start running sessions. They get the day-to-day tools: give/take, reset-action, finish-craft, and approve/cancel/finish projects. Only admins can post the panel, change the project list (form, add, edit, cost, remove) and use the SQL button.
+
+**Staff channel.** Set one (`STAFF_CHANNEL_ID` or `/settings`) and the bot posts there when a command crashes, a background check fails or the daily backup fails, so you don't need to read the server console.
 
 **Staff panel.** In a channel only DMs and admins can see, open `/admin` and press 📌 **Post staff panel here**. It posts the staff menu as a message there (and pins it, given Pin Messages). Anyone can press its buttons, but each one checks the role first, and the answers are private.
 
