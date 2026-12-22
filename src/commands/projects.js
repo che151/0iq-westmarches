@@ -22,6 +22,7 @@ export function describe(p, clock) {
     `**${STATUS_LABEL[p.status]}**` + (['available', 'voting', 'waiting_funds'].includes(p.status)
       ? ` · ${p.build_days} day${p.build_days === 1 ? '' : 's'} to build` : '')];
   if (p.description) lines.push(`*${p.description}*`);
+  if (p.effects) lines.push(`**Effects:** ${p.effects}`);
   if (p.status === 'voting' && p.poll_ends_at) lines.push(`Vote closes ${when(p.poll_ends_at)}`);
   if (p.cancel_poll_ends_at) lines.push(`🗳️ A vote to cancel it closes ${when(p.cancel_poll_ends_at)}`);
   if (p.status === 'building') {

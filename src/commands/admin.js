@@ -8,6 +8,8 @@ import { isAdmin, requireAdmin, requireDm } from './util.js';
 import { logAction } from '../game/staff.js';
 import { ADMIN_WIDGETS, adminWidget } from './staff-ui.js';
 import { menuView, menuWidget } from './menu.js';
+import { itemsWidget } from './items.js';
+import { worldWidget } from './world.js';
 import { logWidget } from './log.js';
 
 // /admin opens the staff menu (DMs see their tools, admins see everything). The same menu can be
@@ -62,6 +64,8 @@ export async function handleWidget(interaction, ctx) {
   const [, action, token] = interaction.customId.split(':');
   if (action === 'menu' || action === 'm') return menuWidget(interaction, ctx);
   if (action === 'lg') return logWidget(interaction, ctx);
+  if (action === 'it') return itemsWidget(interaction, ctx);
+  if (action === 'w') return worldWidget(interaction, ctx);
   requireAdmin(interaction, config);
   if (ADMIN_WIDGETS.has(action)) return adminWidget(interaction, ctx);
   const job = pending.get(token);

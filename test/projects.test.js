@@ -52,7 +52,8 @@ test('who can propose what', (t) => {
   const db = setup(t);
   assert.throws(() => checkProposal(db, '9', 'Lighthouse'), /not registered/);
   assert.throws(() => checkProposal(db, '3', 'Lighthouse'), /at least one character/);
-  assert.throws(() => checkProposal(db, '1', 'Forge level 2'), /Forge level 1\*\* has to be built first/);
+  // hidden while Forge level 1 isn't even under construction
+  assert.throws(() => checkProposal(db, '1', 'Forge level 2'), /no project called/);
   assert.throws(() => checkProposal(db, '1', 'Lighthous'), /Did you mean: Lighthouse/);
   propose(db, '1', 'Lighthouse');
   assert.throws(() => checkProposal(db, '2', 'Lighthouse'), /it's voting/);

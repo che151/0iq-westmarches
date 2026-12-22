@@ -36,7 +36,7 @@ Needs Node.js 22.13 or newer (any later version, including 26, works). The datab
 | `/status` | Players | Whether your action is free today, and how long until the next one. The day resets at `DAY_RESET_HOUR` (default 7:00) in `TIMEZONE` |
 | `/dm reset-action` | DMs | Undo a player's action: a gather takes the item back, a running craft refunds the ingredients |
 | `/dm finish-craft` | DMs | Finish a player's running craft now (testing, or story reasons) |
-| `/admin` | DMs, admins | The staff menu: player card, give, take, contributions, quests, approve/cancel/finish projects. Admins also get new/edit project, hub fund, staff log, SQL and the buttons to post the player and staff panels |
+| `/admin` | DMs, admins | The staff menu: player card, give, take, contributions, quests, staff log, approve/cancel/finish projects, new/edit project, items. Admins also get world, hub fund, settings, SQL, backup and the buttons to post the player and staff panels |
 | `/admin` → 🛠️ SQL | Admins | Run one SQL statement: reads show a table, changes ask for confirmation and make a backup first |
 | `/dm panel` | Admins | Post the welcome panel with buttons in the current channel |
 | `/quest new` | DMs | A step-by-step quest form: title, quest giver, description, type, continent, players (a range like `3-5`), suggested level, reward, and a 📅 date picker (day, hour, minutes and your own time zone; everyone sees the time converted to theirs), all optional except the title. **Post** puts it in the announcements channel |
@@ -44,9 +44,12 @@ Needs Node.js 22.13 or newer (any later version, including 26, works). The datab
 | `/dm player player` | DMs | A player's card: gold, items, PCs with sheet links and today's action. Buttons: 🎁 Give (search or browse items by type, pick up to 5 at a time, set how many, add gold, then give the whole list at once), ➖ Take (the same picker, over their inventory), ↩️ Undo action, ⏩ Finish craft. Admins also get ✏️ Rename, 🚫 Ban player, 📒 Log and a menu to ban or delete a PC |
 | `/dm contributions [player]` | DMs | The last 10 contributions to the hub (filter by player from a dropdown). Revert one made by mistake: it goes back to the player, but only if the hub still has all of it, so nothing already spent on a project can be taken back |
 | `/admin` → 🏦 Hub fund | Admins | The hub fund with ➕ Add and ➖ Take, both with the same picker |
-| `/admin` → 📒 Staff log | DMs, admins | Every DM/admin action, newest first, filtered by player, dates or kind. ↩️ Undo for gives, takes, hub fund changes, bans and renames. Admins see everything; DMs see what they did and what happened to players in their quests |
+| `/admin` → 📒 Staff log | DMs, admins | Every DM/admin action, newest first, filtered by player, dates or kind. ↩️ Undo for gives, takes, hub fund changes, bans and renames. Admins see everything; DMs see what they did and what happened to players in their quests or in quests in places they run |
 | `/settings` | Admins | Change settings without a restart: time zone, reset hour, vote share, active days, channels (announcements, staff, quest events), quest event length, role names, backups kept. Stored in the database, they win over `.env` |
 | `/admin` → 💾 Send me a backup | Admins | A fresh copy of the database as a private file |
+| `/admin` → 📦 Items | DMs, admins | Search, create and edit items (name, type, rarity, description), where each comes from (a world place) and which hub project unlocks it and the recipe that makes it |
+| `/admin` → ➕ New / ✏️ Edit project | DMs, admins | Hub buildings and upgrades: name, level, days, description, effects (free text for now), costs, and which project unlocks it |
+| `/admin` → 🗺️ World | Admins | Continents and the places inside them (any depth) with their type and DM. A place without its own DM is run by its parent's DM. Quests pick a continent, then a place |
 | `/dm give` / `/dm take` | DMs | Give or take items or gold, e.g. session loot. Gold amounts: `3 gp 5 sp`, `250 cp`, or `3` for 3 gp |
 | `/dm project form [project]` | DMs | A pop-up form to create or edit a project; then **💰 Set costs** opens the item picker (search, pick, set amounts, save) |
 | `/dm project add / edit / cost / remove` | DMs | The same, one field at a time (`cost` with amount `0` removes a cost line) |
@@ -63,6 +66,8 @@ Needs Node.js 22.13 or newer (any later version, including 26, works). The datab
 **Bans.** A banned player can't use any player command or button (they see the reason, if you gave one); DMs can still manage them. A banned PC can't sign up for quests, doesn't count as a PC for voting, and only an admin can delete it. Bans are undone from the same card.
 
 **Quest events.** When a quest with a session date is posted, the bot also creates a Discord server event (📅 Events at the top of the channel list) with the quest's title, details and a link to the post, so players can press "Interested" and get a reminder. Changing the quest or its date updates the event; removing the date deletes it. Closing sign-ups keeps it (the session still happens). Set `QUEST_EVENT_CHANNEL_ID` to a voice channel to put the events there; otherwise they're "somewhere else" events lasting `QUEST_SESSION_HOURS` (default 4).
+
+**Unlocked by.** Items, recipes and projects can wait for a hub project. Until that project starts construction they are hidden; while it's being built they show as "🔒 unlocks when X is built"; once it's built they are available. (Item unlocks take effect with the shop and gathering places.)
 
 **Running SQL.** The database is one SQLite file, so you can open a copy with DB Browser for SQLite, or run `sqlite3 westmarches.db` on the server. From Discord, admins can use `/admin` → 🛠️ **SQL**. Reads show a table right away. Anything that would change data shows the statement with a **Run it** button first, and a backup is saved just before it runs.
 

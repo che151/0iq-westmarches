@@ -1,3 +1,4 @@
+import { lockedText } from '../game/unlocks.js';
 import { SlashCommandBuilder, StringSelectMenuBuilder } from 'discord.js';
 import { getPlayer } from '../game/players.js';
 import { findRecipes, getRecipe } from '../game/crafting.js';
@@ -21,8 +22,9 @@ export function recipeTable(recipes, showMarks) {
   const width = Math.max(6, ...recipes.map((r) => name(r).length));
   const lines = [];
   for (const r of recipes) {
-    const mark = showMarks ? (r.canCraft ? '✓ ' : '  ') : '';
+    const mark = showMarks ? (r.canCraft ? '✓ ' : r.locked ? '🔒' : '  ') : (r.locked ? '🔒' : '');
     lines.push(`${mark}${name(r).padEnd(width)}  ${String(r.days).padStart(2)}d`);
+    if (r.locked) lines.push(`    (unlocks with ${r.locked.name})`);
     const missing = new Set(r.missing.map((m) => m.id));
     const needs = r.inputs.map((i) => `${i.qty} ${i.name}${showMarks && missing.has(i.id) ? ' ✗' : ''}`);
     // wrap the ingredient list so a line never gets much wider than the recipe line
@@ -77,7 +79,7 @@ function detailView(db, discordId, recipeId, s) {
   const player = getPlayer(db, discordId);
   const r = getRecipe(db, recipeId);
   const inputs = r.inputs.map((i) => ({ ...i, have: player ? getQty(db, player.id, i.id) : 0 }));
-  const canCraft = player && inputs.every((i) => i.have >= i.qty);
+  const canCraft = player && !r.locked && inputs.every((i) => i.have >= i.qty);
   const makes = r.output_qty > 1 ? `${r.output_qty} ${r.output_name}` : r.output_name;
   return view(
     card(canCraft ? COLORS.green : COLORS.stone,
@@ -86,7 +88,8 @@ function detailView(db, discordId, recipeId, s) {
       text(table(inputs.map((i) => ({ ...i, ok: i.have >= i.qty ? '✓' : '✗' })), [
         { key: 'name', title: 'Needs', max: 24 }, { key: 'qty', title: 'Qty', align: 'right' },
         ...(player ? [{ key: 'have', title: 'Have', align: 'right' }, { key: 'ok', title: '' }] : [])])),
-      r.requires && text(`-# Requires: ${r.requires}`)),
+      r.requires && text(`-# Requires: ${r.requires}`),
+      r.locked && text(lockedText(r.locked))),
     row(
       button(cid('recipes', 'back', ...state(s)), '◀ Back to the list'),
       player && button(cid('craft', 'ask', r.id), '🔨 Craft this', ButtonStyle.Success, !canCraft),

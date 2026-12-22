@@ -2,8 +2,8 @@ import {
   ActionRowBuilder, ModalBuilder, SlashCommandBuilder, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle,
 } from 'discord.js';
 import {
-  allow, checkCap, clearSession, CONTINENTS, createDraft, deleteDraft, deny, formatRange, getQuest, markPosted, QUEST_TYPES, questsOf,
-  setOpen, setSessionPart, signUp, signupState, signups, TIME_ZONES, updateQuest, updateQuestDetails, withdraw,
+  allow, checkCap, clearSession, createDraft, deleteDraft, deny, formatRange, getQuest, markPosted, QUEST_TYPES, questsOf,
+  setOpen, setQuestLocation, setSessionPart, signUp, signupState, signups, TIME_ZONES, updateQuest, updateQuestDetails, withdraw,
 } from '../game/quests.js';
 import { wallClock, offsetAt } from '../game/time.js';
 import { GameError } from '../game/errors.js';
@@ -12,6 +12,7 @@ import { syncQuestEvent } from '../questEvents.js';
 import { notifyOverCap } from '../questWatch.js';
 import { ButtonStyle, button, card, cid, COLORS, line, open, row, text, view } from '../ui/kit.js';
 import { requireDm } from './util.js';
+import { listLocations, placesIn } from '../game/world.js';
 
 export const data = new SlashCommandBuilder()
   .setName('quest')
@@ -88,7 +89,7 @@ export function wizardView(db, q, notice = null) {
         : '\n-# Changes show up on the public post right away.'))),
     questCard(db, q),
     row(select('type', 'Type of quest…', QUEST_TYPES, q.type)),
-    row(select('continent', 'Where…', CONTINENTS, q.continent)),
+    whereRows(db, q),
     row(
       button(cid('quest', 'basics', q.id), '✏️ Title, giver, description', ButtonStyle.Primary),
       button(cid('quest', 'when', q.id), '📅 Date & time', ButtonStyle.Primary),
@@ -101,6 +102,24 @@ export function wizardView(db, q, notice = null) {
         q.status === 'open' ? button(cid('quest', 'close', q.id), '🔒 Close sign-ups')
           : button(cid('quest', 'reopen', q.id), '🔓 Reopen sign-ups')]),
   );
+}
+
+// Where: a continent first, then (if it has any) a place inside it.
+function whereRows(db, q) {
+  const all = listLocations(db);
+  const here = all.find((l) => l.id === q.location_id);
+  const tops = all.filter((l) => l.depth === 0).slice(0, 24);
+  const rows = [row(new StringSelectMenuBuilder().setCustomId(cid('quest', 'where', q.id)).setPlaceholder('Where… (continent)')
+    .addOptions([...tops.map((l) => ({ label: l.name.slice(0, 100), value: String(l.id), default: here?.continent_id === l.id })),
+      { label: 'Several places', value: 'none', default: q.continent === 'Several places' }]))];
+  const inside = here ? placesIn(db, here.continent_id).slice(0, 24) : [];
+  if (inside.length) {
+    rows.push(row(new StringSelectMenuBuilder().setCustomId(cid('quest', 'place', q.id)).setPlaceholder('Where exactly…')
+      .addOptions([{ label: `Anywhere in ${here.continent}`.slice(0, 100), value: String(here.continent_id), default: here.depth === 0 },
+        ...inside.map((l) => ({ label: `${'  '.repeat(l.depth - 1)}${l.name}`.slice(0, 100), value: String(l.id),
+          description: l.type.slice(0, 100), default: l.id === here.id }))])));
+  }
+  return rows;
 }
 
 function form(id, title, fields) {
@@ -251,7 +270,7 @@ export async function execute(interaction, { db, config }) {
   return interaction.reply(mineView(db, interaction.user.id));
 }
 
-const DM_ACTIONS = new Set(['new', 'edit', 'type', 'continent', 'basics', 'basicsform', 'details', 'detailsform',
+const DM_ACTIONS = new Set(['new', 'edit', 'type', 'continent', 'where', 'place', 'basics', 'basicsform', 'details', 'detailsform',
   'when', 'tz', 'day', 'day2', 'hour', 'minute', 'whenclear',
   'post', 'discard', 'dm', 'deny', 'allow', 'close', 'reopen']);
 
@@ -271,8 +290,10 @@ export async function handleWidget(interaction, ctx) {
       const v = wizardView(db, getQuest(db, id));
       return fromPublicPost ? interaction.reply(v) : interaction.update(v);
     }
-    case 'type': case 'continent':
-      updateQuest(db, id, { [action]: interaction.values[0] });
+    case 'type': case 'continent': case 'where': case 'place':
+      if (action === 'where' || action === 'place') {
+        setQuestLocation(db, id, interaction.values[0] === 'none' ? null : Number(interaction.values[0]));
+      } else updateQuest(db, id, { [action]: interaction.values[0] });
       await interaction.update(wizardView(db, getQuest(db, id)));
       await refreshPost(interaction, db, id);
       return syncQuestEvent(interaction, db, config, id);

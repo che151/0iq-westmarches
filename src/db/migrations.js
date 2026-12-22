@@ -110,6 +110,29 @@ export const migrations = [
       ALTER TABLE staff_log ADD COLUMN undone_at TEXT;  -- set once someone pressed Undo
       CREATE INDEX staff_log_target ON staff_log(target_id);`,
   },
+  {
+    version: 10,
+    name: 'world locations, item origins and unlocks',
+    sql: `
+      CREATE TABLE world_locations (        -- continents, and the places inside them (any depth)
+        id            INTEGER PRIMARY KEY,
+        name          TEXT NOT NULL,
+        type          TEXT NOT NULL,          -- Continent, City, Town, Settlement, Region, Dungeon…
+        parent_id     INTEGER REFERENCES world_locations(id),  -- NULL for a continent
+        dm_discord_id TEXT                    -- who runs it; NULL = the parent's DM
+      );
+      INSERT INTO world_locations (name, type) VALUES
+        ('Drakmora', 'Continent'), ('Vaelthoria', 'Continent'), ('Veylmoor', 'Continent'), ('The Hub', 'Hub');
+      ALTER TABLE items ADD COLUMN origin_id INTEGER REFERENCES world_locations(id);    -- where it comes from
+      -- Hidden until this project starts construction, then shown as locked until it's built.
+      ALTER TABLE items ADD COLUMN unlocked_by INTEGER REFERENCES hub_projects(id);
+      ALTER TABLE recipes ADD COLUMN unlocked_by INTEGER REFERENCES hub_projects(id);
+      ALTER TABLE hub_projects ADD COLUMN unlocked_by INTEGER REFERENCES hub_projects(id);
+      ALTER TABLE hub_projects ADD COLUMN effects TEXT;  -- what it does once built (free text for now)
+      ALTER TABLE quests ADD COLUMN location_id INTEGER REFERENCES world_locations(id);
+      UPDATE quests SET location_id = (SELECT id FROM world_locations w WHERE lower(w.name) = lower(quests.continent))
+        WHERE continent IS NOT NULL;`,
+  },
 ];
 
 export function migrate(db) {

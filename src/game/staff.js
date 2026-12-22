@@ -1,5 +1,6 @@
 // What DMs and admins can do to players, PCs and the hub fund, and the log of it all.
 import { GameError } from './errors.js';
+import { listLocations } from './world.js';
 import { addItem, findItem, getQty, isCoins, removeItem } from './inventory.js';
 import { addToHub, hubQty, removeFromHub } from './hub.js';
 import { parseCoins, formatCoins } from './money.js';
@@ -24,9 +25,12 @@ export function recentLog(db, { page = 0, size = 15, target = null, from = null,
   if (to) { where.push('at <= ?'); args.push(`${to} 23:59:59`); }
   if (action) { where.push('action = ?'); args.push(action); }
   if (viewer) {
+    // A DM sees what they did, and everything about players in their quests or in quests in places they run.
+    const mine = listLocations(db).filter((l) => l.effective_dm === viewer).map((l) => l.id);
     where.push(`(actor_id = ? OR target_id IN (SELECT p.discord_id FROM quest_signups s
-      JOIN quests q ON q.id = s.quest_id JOIN players p ON p.id = s.player_id WHERE q.dm_discord_id = ?))`);
-    args.push(viewer, viewer);
+      JOIN quests q ON q.id = s.quest_id JOIN players p ON p.id = s.player_id
+      WHERE q.dm_discord_id = ? OR q.location_id IN (${mine.map(() => '?').join(',') || 'NULL'})))`);
+    args.push(viewer, viewer, ...mine);
   }
   const w = where.length ? `WHERE ${where.join(' AND ')}` : '';
   const total = db.prepare(`SELECT COUNT(*) AS n FROM staff_log ${w}`).get(...args).n;

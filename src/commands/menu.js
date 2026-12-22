@@ -23,7 +23,7 @@ import { settingsView } from './settings.js';
 import { backupToTemp } from '../db/backup.js';
 import { pickerView } from './picker.js';
 import { mineView, wizardView } from './quest.js';
-import { decideProject, postPanel, projectForm } from './dm.js';
+import { decideProject, postPanel, projectCard, projectForm } from './dm.js';
 import { describe } from './projects.js';
 import { sqlAnswer } from './admin.js';
 
@@ -64,11 +64,16 @@ export function menuView({ admin = false, panel = false } = {}) {
       ),
       text('**🏛️ Hub projects**'),
       row(Object.entries(DECISIONS).map(([k, d]) => button(m('proj', k), d.label))),
+      text('**📦 Catalog and world**'),
+      row(
+        button(m('projnew'), '➕ New project', ButtonStyle.Success),
+        button(m('projedit'), '✏️ Edit project'),
+        button(cid('admin', 'it', 'home'), '📦 Items'),
+        button(cid('admin', 'w', 'home'), '🗺️ World'),
+      ),
       showAdmin && line(),
       showAdmin && text('**👑 Admin**'),
       showAdmin && row(
-        button(m('projnew'), '➕ New project', ButtonStyle.Success),
-        button(m('projedit'), '✏️ Edit project'),
         button(m('hub'), '🏦 Hub fund'),
         button(m('settings'), '⚙️ Settings'),
         button(m('sql'), '🛠️ SQL', ButtonStyle.Danger),
@@ -125,7 +130,7 @@ const sqlModal = () => new ModalBuilder().setCustomId(m('sqlform')).setTitle('Ru
     .setStyle(TextInputStyle.Paragraph).setRequired(true).setMaxLength(4000)
     .setPlaceholder('SELECT * FROM players')));
 
-const ADMIN_ACTIONS = new Set(['projnew', 'projedit', 'projeditpick', 'hub', 'settings', 'backup', 'sql', 'sqlform', 'panel', 'staffpanel']);
+const ADMIN_ACTIONS = new Set(['hub', 'settings', 'backup', 'sql', 'sqlform', 'panel', 'staffpanel']);
 
 export async function menuWidget(interaction, ctx) {
   const { db, config, clock } = ctx;
@@ -182,7 +187,10 @@ export async function menuWidget(interaction, ctx) {
       return show(pickProjectView(db, '✏️ Edit which project?', m('projeditpick'),
         ['available', 'voting', 'waiting_funds', 'building', 'built'],
         'Shows the first 25. For others, use /dm project form.'));
-    case 'projeditpick': return interaction.showModal(projectForm(getProject(db, Number(interaction.values[0])), db));
+    case 'projeditpick': {
+      // pick → the project's card (effects, costs, unlocked by) with an Edit button for the form
+      return show(projectCard(db, Number(interaction.values[0])));
+    }
     case 'hub': return show(hubAdminView(db));
     case 'log':
       resetLogFilters(me);
