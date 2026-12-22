@@ -22,6 +22,7 @@ export const config = {
   voteFraction: Number(env.VOTE_FRACTION || 0.5), // share of eligible players whose yes approves a project
   // Errors, failed backups and other things admins should see. Empty = only the console.
   staffChannelId: env.STAFF_CHANNEL_ID || null,
+  reminderHour: Number(env.REMINDER_HOUR || 20), // hour (0-23) of the opt-in "you haven't acted today" reminder
   activeDays: Number(env.ACTIVE_DAYS || 30), // only players who used the bot in this many days count for the vote threshold
 };
 

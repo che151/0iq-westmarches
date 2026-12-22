@@ -20,6 +20,9 @@ export function addDays(date, days) {
   return d.toISOString().slice(0, 10);
 }
 
+// Whole days from one date to another ('YYYY-MM-DD').
+export const daysBetween = (from, to) => Math.round((Date.parse(to) - Date.parse(from)) / 86400000);
+
 // The moment the next game day starts, as a Date.
 export function nextReset(now = new Date(), timezone = 'Europe/Madrid', resetHour = 0) {
   const today = gameDate(now, timezone, resetHour);

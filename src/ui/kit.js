@@ -54,6 +54,12 @@ export function table(rows, cols) {
   return '```\n' + out.join('\n') + '\n```';
 }
 
+// "▰▰▰▱▱▱▱▱▱▱": how much of something is done.
+export function progressBar(done, total, width = 10) {
+  const filled = total > 0 ? Math.floor(Math.min(1, Math.max(0, done / total)) * width) : 0;
+  return '▰'.repeat(filled) + '▱'.repeat(width - filled);
+}
+
 export function paginate(items, page, size) {
   const pages = Math.max(1, Math.ceil(items.length / size));
   const p = Math.min(Math.max(0, Number(page) || 0), pages - 1);

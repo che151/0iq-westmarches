@@ -1,7 +1,7 @@
 import { GameError } from './errors.js';
-import { getQty } from './inventory.js';
+import { addItem, getQty } from './inventory.js';
 import { assertCanAct, dayStartsAt, getStatus } from './actions.js';
-import { addDays } from './time.js';
+import { addDays, nextReset } from './time.js';
 import { transaction } from '../db/index.js';
 import { lockedText, unlockState } from './unlocks.js';
 
@@ -66,10 +66,19 @@ export function getRecipe(db, id) {
   return recipe;
 }
 
+// One craft at a time: a paused one has to be resumed or cancelled before starting another.
+export function assertNoPausedCraft(status) {
+  if (status.paused) {
+    throw new GameError(`You have a paused craft: **${status.paused.recipe_name}**. ` +
+      'Resume or cancel it in `/status` before starting another.');
+  }
+}
+
 // Checks a craft could start now, without changing anything (for the confirm screen).
 export function prepareCraft(db, discordId, recipeName, { now = new Date(), timezone, resetHour } = {}) {
   const status = getStatus(db, discordId, { now, timezone, resetHour });
   assertCanAct(status);
+  assertNoPausedCraft(status);
   const recipe = findRecipe(db, recipeName);
   if (recipe.locked) throw new GameError(`${lockedText(recipe.locked)}, so **${recipe.name}** can't be made yet.`);
   const pid = status.player.id;
@@ -95,9 +104,76 @@ export function startCraft(db, discordId, recipeName, { now = new Date(), timezo
     }
     db.prepare('DELETE FROM player_inventory WHERE player_id = ? AND qty = 0').run(pid);
     const finishesOn = addDays(status.today, recipe.days);
-    db.prepare(`INSERT INTO actions (player_id, game_date, kind, recipe_id, finishes_on, done)
-      VALUES (?, ?, 'craft', ?, ?, 0)`).run(pid, status.today, recipe.id, finishesOn);
+    db.prepare(`INSERT INTO actions (player_id, game_date, kind, recipe_id, finishes_on, done,
+      started_on, started_at, total_days) VALUES (?, ?, 'craft', ?, ?, 0, ?, ?, ?)`)
+      .run(pid, status.today, recipe.id, finishesOn, status.today, now.toISOString(), recipe.days);
     const after = getStatus(db, discordId, { now, timezone, resetHour });
     return { player: status.player, recipe, finishesOn, readyAt: after.craftReadyAt };
+  });
+}
+
+// The player's unfinished craft. `actionId` comes from the button they pressed: an old message
+// must not pause or cancel a newer craft.
+function openCraft(status, actionId) {
+  const craft = status.craft ?? status.paused;
+  if (!craft || (actionId != null && craft.id !== Number(actionId))) {
+    throw new GameError("That craft isn't in progress any more. Check `/status`.");
+  }
+  return craft;
+}
+
+// Pausing gives today's action back, so today doesn't count towards the craft.
+export function pauseCraft(db, discordId, actionId, { now = new Date(), timezone, resetHour } = {}) {
+  return transaction(db, () => {
+    const status = getStatus(db, discordId, { now, timezone, resetHour });
+    const craft = openCraft(status, actionId);
+    if (craft.paused_on) throw new GameError(`**${craft.recipe_name}** is already paused.`);
+    db.prepare('UPDATE actions SET paused_on = ?, days_left = ? WHERE id = ?').run(status.today, craft.days_left, craft.id);
+    return getStatus(db, discordId, { now, timezone, resetHour });
+  });
+}
+
+// Resuming uses today's action, so it needs to be free.
+export function resumeCraft(db, discordId, actionId, { now = new Date(), timezone, resetHour } = {}) {
+  return transaction(db, () => {
+    const status = getStatus(db, discordId, { now, timezone, resetHour });
+    const craft = openCraft(status, actionId);
+    if (!craft.paused_on) throw new GameError(`**${craft.recipe_name}** isn't paused.`);
+    assertCanAct(status);
+    db.prepare('UPDATE actions SET paused_on = NULL, days_left = NULL, game_date = ?, finishes_on = ? WHERE id = ?')
+      .run(status.today, addDays(status.today, craft.days_left), craft.id);
+    return getStatus(db, discordId, { now, timezone, resetHour });
+  });
+}
+
+export const FULL_REFUND_HOURS = 6;
+export const LATE_REFUND_PERCENT = 60;
+
+// What cancelling gives back: everything on the game day it was started or within 6 hours of starting
+// (whichever ends later); after that 60% of each ingredient, rounded up.
+export function cancelPreview(db, discordId, actionId, { now = new Date(), timezone, resetHour } = {}) {
+  const status = getStatus(db, discordId, { now, timezone, resetHour });
+  const craft = openCraft(status, actionId);
+  const graceEnds = craft.started_at ? Date.parse(craft.started_at) + FULL_REFUND_HOURS * 3600000 : 0;
+  const dayEnds = craft.started_on === status.today ? nextReset(now, timezone, resetHour).getTime() : 0;
+  const fullUntil = Math.max(graceEnds, dayEnds);
+  const full = now.getTime() < fullUntil;
+  const refund = db.prepare(`SELECT i.id, i.name, ri.qty AS used FROM recipe_inputs ri JOIN items i ON i.id = ri.item_id
+    WHERE ri.recipe_id = ? ORDER BY i.name`).all(craft.recipe_id)
+    .map((i) => ({ ...i, qty: full ? i.used : Math.ceil((i.used * LATE_REFUND_PERCENT) / 100) }));
+  return { status, craft, full, fullUntil: full ? new Date(fullUntil) : null, refund };
+}
+
+// Stops the craft for good, gives the refund, and frees today's action. `expectFull`: what the confirm
+// screen promised, so nobody gets less than they agreed to if the time ran out in between.
+export function cancelCraft(db, discordId, actionId, { expectFull = false, now = new Date(), timezone, resetHour } = {}) {
+  return transaction(db, () => {
+    const p = cancelPreview(db, discordId, actionId, { now, timezone, resetHour });
+    if (expectFull && !p.full) {
+      throw new GameError('The time for a full refund has just run out. Press Cancel craft again to see what you would get now.');
+    }
+    for (const i of p.refund) addItem(db, p.status.player.id, i.id, i.qty);
+    db.prepare('UPDATE actions SET done = 1, cancelled_on = ? WHERE id = ?').run(p.status.today, p.craft.id);
+    return p;
   });
 }

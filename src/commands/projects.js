@@ -1,7 +1,8 @@
 import { ButtonBuilder, SectionBuilder, SlashCommandBuilder, StringSelectMenuBuilder } from 'discord.js';
 import { dayStartsAt } from '../game/actions.js';
+import { daysBetween, gameDate } from '../game/time.js';
 import { formatCost, getProject, LIMITS, listProjects, STATUS_LABEL } from '../game/projects.js';
-import { ButtonStyle, button, card, cid, COLORS, line, open, paginate, parseCid, row, text, view } from '../ui/kit.js';
+import { ButtonStyle, button, card, cid, COLORS, line, open, paginate, parseCid, progressBar, row, text, view } from '../ui/kit.js';
 import { proposeProject } from './propose.js';
 import { proposeCancel } from './vote-cancel.js';
 import { searchModal } from './inventory.js';
@@ -25,7 +26,15 @@ export function describe(p, clock) {
   if (p.effects) lines.push(`**Effects:** ${p.effects}`);
   if (p.status === 'voting' && p.poll_ends_at) lines.push(`Vote closes ${when(p.poll_ends_at)}`);
   if (p.cancel_poll_ends_at) lines.push(`🗳️ A vote to cancel it closes ${when(p.cancel_poll_ends_at)}`);
+  if (p.status === 'waiting_funds' && p.costs.length) {
+    // each cost counts the same, however many units it asks for
+    const share = p.costs.reduce((sum, c) => sum + Math.min(1, c.have / c.qty), 0) / p.costs.length;
+    lines.push(`${progressBar(share, 1)} ${Math.floor(share * 100)}% funded`);
+  }
   if (p.status === 'building') {
+    const left = daysBetween(gameDate(new Date(), clock.timezone, clock.resetHour), p.build_finishes_on);
+    const done = Math.min(p.build_days, Math.max(0, p.build_days - left));
+    lines.push(`${progressBar(done, p.build_days)} ${done} of ${p.build_days} day${p.build_days === 1 ? '' : 's'} done`);
     lines.push(`Finished <t:${Math.floor(dayStartsAt(p.build_finishes_on, clock).getTime() / 1000)}:R>`);
   }
   if (p.blockedBy && p.status === 'available') lines.push(`🔒 Needs **${p.blockedBy.name}** built first`);

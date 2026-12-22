@@ -9,6 +9,7 @@ import { commands } from './commands/index.js';
 import { GameError, NotRegisteredError } from './game/errors.js';
 import { joinPrompt } from './commands/register.js';
 import { deliverCrafts } from './game/actions.js';
+import { dueReminders } from './game/reminders.js';
 import { getPlayer, touchPlayer } from './game/players.js';
 import { projectTick } from './projectWatch.js';
 import { makeAnnouncer } from './announce.js';
@@ -51,6 +52,17 @@ async function tick() {
     }
   } catch (err) {
     await report('Craft delivery failed', err);
+  }
+  try {
+    for (const r of dueReminders(db, { now: new Date(), ...clock, reminderHour: config.reminderHour })) {
+      const user = await client.users.fetch(r.discord_id).catch(() => null);
+      await user?.send(note("🔔 You haven't used today's action yet. " +
+        (r.paused ? `Your craft **${r.paused.recipe_name}** is paused. ` : '') +
+        `The day ends <t:${Math.floor(r.resetAt.getTime() / 1000)}:R>. To stop these, press 🔕 Stop reminder in 🎲 Actions.`, 'status'))
+        .catch(() => {}); // they may have DMs closed
+    }
+  } catch (err) {
+    await report('Evening reminders failed', err);
   }
   try {
     await projectTick(client, ctx);
