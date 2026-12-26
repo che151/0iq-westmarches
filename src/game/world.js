@@ -88,7 +88,7 @@ export function setLocationDm(db, id, discordId) {
   return getLocation(db, id);
 }
 
-// Only a place nothing points to: no places inside it, no items from it, no quests there.
+// Only a place nothing points to: no places inside it, no items from it, no quests or gathering there.
 export function deleteLocation(db, id) {
   return transaction(db, () => {
     const l = getLocation(db, id);
@@ -96,6 +96,7 @@ export function deleteLocation(db, id) {
       [db.prepare('SELECT count(*) AS n FROM world_locations WHERE parent_id = ?').get(l.id).n, 'places inside it'],
       [db.prepare('SELECT count(*) AS n FROM items WHERE origin_id = ?').get(l.id).n, 'items from there'],
       [db.prepare('SELECT count(*) AS n FROM quests WHERE location_id = ?').get(l.id).n, 'quests there'],
+      [db.prepare('SELECT count(*) AS n FROM areas WHERE location_id = ?').get(l.id).n, 'gathering places there'],
     ].filter(([n]) => n > 0);
     if (uses.length) throw new GameError(`**${l.name}** can't be deleted: it has ${uses.map(([n, w]) => `${n} ${w}`).join(', ')}.`);
     db.prepare('DELETE FROM world_locations WHERE id = ?').run(l.id);

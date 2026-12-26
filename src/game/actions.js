@@ -111,8 +111,9 @@ export function actionHistory(db, playerId, { page = 0, size = 10 } = {}) {
   const pages = Math.max(1, Math.ceil(total / size));
   const p = Math.min(Math.max(0, Number(page) || 0), pages - 1);
   const rows = db.prepare(`
-    SELECT a.*, i.name AS item_name, r.name AS recipe_name, r.output_qty, o.name AS output_name
-    FROM actions a LEFT JOIN items i ON i.id = a.item_id LEFT JOIN recipes r ON r.id = a.recipe_id
+    SELECT a.*, i.name AS item_name, r.name AS recipe_name, r.output_qty, o.name AS output_name,
+      g.name AS area_name, v.emoji AS activity_emoji, v.name AS activity_name
+    FROM actions a LEFT JOIN areas g ON g.id = a.area_id LEFT JOIN activities v ON v.key = a.source LEFT JOIN items i ON i.id = a.item_id LEFT JOIN recipes r ON r.id = a.recipe_id
     LEFT JOIN items o ON o.id = r.output_item_id
     WHERE a.player_id = ? ORDER BY COALESCE(a.started_on, a.game_date) DESC, a.id DESC LIMIT ? OFFSET ?`)
     .all(playerId, size, p * size).map((a) => ({ ...a }));

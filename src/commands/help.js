@@ -12,7 +12,7 @@ const PLAYER = [
     ['/character add', 'add a character (you need one to propose and vote)'],
   ]],
   ['Your daily action (resets at {reset})', [
-    ['/gather', 'forage or mine: roll a d100 and keep what you find'],
+    ['/gather', 'forage or mine: pick a place, roll a d100 and keep what you find'],
     ['/craft', 'pick from what you can make and start it; you are busy until it is finished'],
     ['/status', 'is your action free; pause or cancel your craft, see your history, turn on the evening reminder'],
   ]],
@@ -37,6 +37,7 @@ const DM = [
   ['/dm give · take', 'items or gold, e.g. session loot (leave the item empty for a form or their inventory)'],
   ['/admin → 📒 Staff log', 'what DMs did, filtered by player, dates or kind, with ↩️ Undo (DMs see their own and their quests\' and places\' players)'],
   ['/admin → 📦 Items', 'find, create or edit items; where they come from; which hub project unlocks them (and their recipe)'],
+  ['/admin → 🌿 Gathering', 'the places to forage and mine, their d100 tables, and which project opens them'],
   ['/admin → ➕ New / ✏️ Edit project', 'hub buildings and upgrades: effects, costs, and which project unlocks them'],
   ['/dm contributions', 'the last 10 hub contributions (filter by player) to revert one made by mistake'],
   ['/dm reset-action · finish-craft', "undo a player's action, or finish their craft now"],

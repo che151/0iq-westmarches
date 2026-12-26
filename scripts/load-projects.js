@@ -4,7 +4,7 @@
 import { config } from '../src/config.js';
 import { openDb } from '../src/db/index.js';
 import { loadProjects } from '../src/game/projects.js';
-import { readTsv } from './build-db.js';
+import { readTsv } from '../src/db/catalog.js';
 
 const db = openDb(config.dbPath, { mustExist: true });
 try {

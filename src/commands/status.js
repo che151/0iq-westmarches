@@ -4,6 +4,7 @@ import { SlashCommandBuilder } from 'discord.js';
 import { actionHistory, getStatus } from '../game/actions.js';
 import { cancelCraft, cancelPreview, LATE_REFUND_PERCENT, pauseCraft, resumeCraft } from '../game/crafting.js';
 import { requirePlayer } from '../game/players.js';
+import { activityRows } from './gather.js';
 import { setReminder } from '../game/reminders.js';
 import { formatWait } from '../game/time.js';
 import { ButtonStyle, button, card, cid, COLORS, line, open, progressBar, row, text, view } from '../ui/kit.js';
@@ -36,7 +37,7 @@ export function statusView(db, discordId, { clock, config }, notice = null) {
     color = COLORS.blue;
   } else if (s.action) {
     const what = s.action.kind === 'craft' ? `crafted ${s.action.recipe_name}`
-      : s.action.item_name ? `gathered ${s.action.item_name}` : 'made a secret discovery';
+      : s.action.item_name ? `gathered ${s.action.qty} ${s.action.item_name}` : 'made a secret discovery';
     body = `✅ You've used today's action (${what}).\nNext action ${reset}.`;
     color = COLORS.stone;
   } else {
@@ -56,9 +57,7 @@ export function statusView(db, discordId, { clock, config }, notice = null) {
         : button(cid('status', 'resume', craft.id), '▶️ Resume craft', ButtonStyle.Success, !s.canAct),
       button(cid('status', 'cancel', craft.id), '🚫 Cancel craft', ButtonStyle.Danger),
     ),
-    s.canAct && row(button(cid('gather', 'do', 'forage'), '🌿 Forage', ButtonStyle.Success),
-      button(cid('gather', 'do', 'mining'), '⛏️ Mine', ButtonStyle.Success),
-      !s.paused && button(cid('craft', 'open'), '🔨 Craft', ButtonStyle.Success)),
+    s.canAct && activityRows(db, !s.paused && button(cid('craft', 'open'), '🔨 Craft', ButtonStyle.Success)),
     row(open('inventory'), open('recipes'), button(cid('status', 'history', 0), '📖 History'),
       s.player.remind ? button(cid('status', 'remind', 'off'), '🔕 Stop reminder')
         : button(cid('status', 'remind', 'on'), `🔔 Remind me at ${hourText(config.reminderHour)}`)),
@@ -78,14 +77,12 @@ function cancelView(db, discordId, id, clock) {
   );
 }
 
-const SOURCE = { forage: '🌿 Foraged', mining: '⛏️ Mined' };
-
 function historyLine(a) {
   // a game day is a plain date, so it's shown as one: every reader sees the same day
   const day = (date) => new Date(`${date}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
   const date = `\`${day(a.started_on ?? a.game_date)}\``;
   if (a.kind === 'gather') {
-    return `${date} ${SOURCE[a.source] ?? '🧺 Gathered'}: ${a.item_name ? `${a.qty} ${a.item_name}` : '✨ a secret discovery'}`;
+    return `${date} ${a.activity_name ? `${a.activity_emoji} ${a.activity_name}` : '🧺 Gathering'}${a.area_name ? ` (${a.area_name})` : ''}: ${a.item_name ? `${a.qty} ${a.item_name}` : '✨ a secret discovery'}`;
   }
   const state = a.cancelled_on ? `🚫 cancelled ${day(a.cancelled_on)}`
     : a.done ? `✅ done ${day(a.finishes_on)}, +${a.output_qty} ${a.output_name}`

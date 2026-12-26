@@ -33,7 +33,7 @@ test('the test projects load with their costs', (t) => {
   const forge = findProject(db, 'forge level 1');
   assert.equal(forge.building, 'Forge');
   assert.deepEqual(getCosts(db, forge.id).map((c) => [c.name, c.qty]),
-    [['Coins', 5000], ['Granite', 10], ['Iron Ingot', 5], ['Wooden Plank', 5]]);
+    [['Coins', 4000], ['Granite', 8], ['Iron Ingot', 4], ['Wooden Plank', 4]]);
   // loading again adds nothing and keeps changes
   setCost(db, 'Forge level 1', 'Granite', '3');
   assert.deepEqual(loadProjects(db, [{ name: 'Forge level 1', costs: '1 gp' }]), []);

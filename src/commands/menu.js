@@ -69,6 +69,7 @@ export function menuView({ admin = false, panel = false } = {}) {
         button(m('projnew'), '➕ New project', ButtonStyle.Success),
         button(m('projedit'), '✏️ Edit project'),
         button(cid('admin', 'it', 'home'), '📦 Items'),
+        button(cid('admin', 'g', 'home'), '🌿 Gathering'),
         button(cid('admin', 'w', 'home'), '🗺️ World'),
       ),
       showAdmin && line(),

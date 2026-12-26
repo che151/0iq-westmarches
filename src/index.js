@@ -2,6 +2,7 @@ import { Client, Events, GatewayIntentBits, MessageFlags } from 'discord.js';
 import { clock, config, requireConfig } from './config.js';
 import fs from 'node:fs';
 import { openDb } from './db/index.js';
+import { describeUpdate, loadCatalog } from './db/catalog.js';
 import { dailyBackup } from './db/backup.js';
 import { gameDate } from './game/time.js';
 import { buildDb } from '../scripts/build-db.js';
@@ -25,6 +26,8 @@ if (!fs.existsSync(config.dbPath)) {
   console.log(`Created a new database at ${config.dbPath}`);
 }
 const db = openDb(config.dbPath);
+const update = loadCatalog(db); // new items, recipes, places and projects that came with an update, once
+if (update) console.log(`Catalog update: ${describeUpdate(update)}`);
 loadSettings(db, config, clock); // changes made with /settings win over .env
 const byName = new Map(commands.map((c) => [c.data.name, c]));
 const STAFF_COMMANDS = new Set(['dm', 'admin', 'help', 'ping']);

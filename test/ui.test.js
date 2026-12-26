@@ -43,11 +43,11 @@ test('cost lists and building levels from the DM form', () => {
 
 test('the DM form creates and edits projects with their costs', (t) => {
   const db = freshDb(t);
-  const r = saveProjectForm(db, null, { name: 'Forge level 3', buildingLevel: 'Forge 3', days: '7', description: 'Huge',
+  const r = saveProjectForm(db, null, { name: 'Forge level 4', buildingLevel: 'Forge 4', days: '7', description: 'Huge',
     costs: '300 gp; 20 Steel Ingot' });
-  assert.deepEqual([r.project.building, r.project.level, r.project.build_days], ['Forge', 3, 7]);
+  assert.deepEqual([r.project.building, r.project.level, r.project.build_days], ['Forge', 4, 7]);
   assert.deepEqual(r.costs.map((c) => [c.name, c.qty]), [['Coins', 30000], ['Steel Ingot', 20]]);
-  const e = saveProjectForm(db, r.project.id, { name: 'Grand Forge', buildingLevel: 'Forge 3', days: '8', description: '',
+  const e = saveProjectForm(db, r.project.id, { name: 'Grand Forge', buildingLevel: 'Forge 4', days: '8', description: '',
     costs: '250 gp' });
   assert.deepEqual([e.project.name, e.project.build_days, e.project.description], ['Grand Forge', 8, null]);
   assert.deepEqual(e.costs.map((c) => [c.name, c.qty]), [['Coins', 25000]]);

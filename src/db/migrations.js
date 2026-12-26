@@ -173,6 +173,43 @@ export const migrations = [
       ALTER TABLE players ADD COLUMN remind INTEGER NOT NULL DEFAULT 0;  -- wants the evening reminder
       ALTER TABLE players ADD COLUMN reminded_on TEXT;                   -- last game day it was handled`,
   },
+  {
+    version: 12,
+    name: 'gathering places',
+    // The places and their tables are filled in from db/data/ (see src/db/catalog.js).
+    sql: `
+      CREATE TABLE activities (             -- ways to gather: foraging, mining…
+        key   TEXT PRIMARY KEY,             -- kept in actions.source
+        name  TEXT NOT NULL UNIQUE,         -- 'Foraging'
+        emoji TEXT NOT NULL,
+        verb  TEXT NOT NULL                 -- the button: 'Forage'
+      );
+      INSERT INTO activities (key, name, emoji, verb) VALUES
+        ('forage', 'Foraging', '🌿', 'Forage'), ('mining', 'Mining', '⛏️', 'Mine');
+      CREATE TABLE areas (                  -- where to do it, each with its own d100 table
+        id          INTEGER PRIMARY KEY,
+        activity    TEXT NOT NULL REFERENCES activities(key),
+        name        TEXT NOT NULL UNIQUE,
+        description TEXT,
+        unlocked_by INTEGER REFERENCES hub_projects(id),
+        location_id INTEGER REFERENCES world_locations(id)
+      );
+      CREATE TABLE area_rolls (
+        area_id   INTEGER NOT NULL REFERENCES areas(id) ON DELETE CASCADE,
+        roll_from INTEGER NOT NULL CHECK (roll_from BETWEEN 1 AND 100),
+        roll_to   INTEGER NOT NULL CHECK (roll_to BETWEEN roll_from AND 100),
+        item_id   INTEGER REFERENCES items(id),   -- NULL = secret discovery, ping a DM
+        qty_min   INTEGER NOT NULL DEFAULT 1 CHECK (qty_min >= 1),
+        qty_max   INTEGER NOT NULL DEFAULT 1 CHECK (qty_max >= qty_min),
+        PRIMARY KEY (area_id, roll_from)
+      );
+      ALTER TABLE actions ADD COLUMN area_id INTEGER REFERENCES areas(id);
+      DROP TABLE gather_rolls;              -- the old one-table-per-activity version
+      CREATE TABLE catalog_updates (        -- which updates from db/data/ this database already has
+        version INTEGER PRIMARY KEY,
+        at      TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );`,
+  },
 ];
 
 export function migrate(db) {

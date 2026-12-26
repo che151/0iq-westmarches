@@ -28,7 +28,7 @@ export function itemDetails(db, id) {
   const item = getItem(db, id);
   const unlock = item.unlocked_by ? db.prepare('SELECT id, name, status FROM hub_projects WHERE id = ?').get(item.unlocked_by) : null;
   const uses = {
-    gather: db.prepare('SELECT count(*) AS n FROM gather_rolls WHERE item_id = ?').get(item.id).n,
+    gather: db.prepare('SELECT DISTINCT a.name FROM area_rolls r JOIN areas a ON a.id = r.area_id WHERE r.item_id = ? ORDER BY a.id').all(item.id).map((a) => a.name),
     recipesIn: db.prepare('SELECT count(*) AS n FROM recipe_inputs WHERE item_id = ?').get(item.id).n,
     recipesOut: db.prepare('SELECT count(*) AS n FROM recipes WHERE output_item_id = ?').get(item.id).n,
     owners: db.prepare('SELECT count(*) AS n FROM player_inventory WHERE item_id = ?').get(item.id).n,
@@ -77,9 +77,9 @@ export function setItemOrigin(db, id, locationId) {
   return getItem(db, id);
 }
 
-// Which project unlocks it: an item, a recipe or a project. `table`: items, recipes or hub_projects.
+// Which project unlocks it: an item, a recipe, a gathering place or a project.
 export function setUnlockedBy(db, table, id, projectId) {
-  if (!['items', 'recipes', 'hub_projects'].includes(table)) throw new Error(`No unlocks on ${table}`);
+  if (!['items', 'recipes', 'areas', 'hub_projects'].includes(table)) throw new Error(`No unlocks on ${table}`);
   if (projectId != null) {
     if (table === 'hub_projects' && Number(projectId) === Number(id)) throw new GameError('A project can\'t unlock itself.');
     if (!db.prepare('SELECT 1 FROM hub_projects WHERE id = ?').get(Number(projectId))) throw new GameError('That project no longer exists.');
