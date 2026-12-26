@@ -4,6 +4,7 @@ import {
   ActionRowBuilder, ModalBuilder, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle, UserSelectMenuBuilder,
 } from 'discord.js';
 import { ButtonStyle, button, card, cid, COLORS, line, note, row, table, text, view } from '../ui/kit.js';
+import { historyView } from './status.js';
 import { getStatus, finishCraftNow, resetAction } from '../game/actions.js';
 import { formatCoins } from '../game/money.js';
 import { listCharacters, requirePlayer } from '../game/players.js';
@@ -35,6 +36,7 @@ export function form(id, title, fields) {
 
 function todayText(s, now) {
   if (s.craft) return `🔨 Crafting **${s.craft.recipe_name}**, ready in ${formatWait(s.craftReadyAt - now)}.`;
+  if (s.paused) return `${s.action ? '✅ Has used the action' : '🟢 Action free'}. ⏸️ Paused craft: **${s.paused.recipe_name}** (${s.paused.days_left}d left).`;
   if (s.action) {
     return `✅ Used today's action: ${s.action.kind === 'craft' ? `crafted ${s.action.recipe_name}`
       : s.action.item_name ? `gathered ${s.action.qty ?? 1} ${s.action.item_name}` : 'a secret discovery'}.`;
@@ -75,15 +77,16 @@ export function playerCard(db, discordId, { admin = false, clock, notice = null 
     row(
       button(cid('dm', 'give', discordId), '🎁 Give', ButtonStyle.Success),
       button(cid('dm', 'take', discordId), '➖ Take', ButtonStyle.Danger, !items.length),
-      button(cid('dm', 'reset', discordId), '↩️ Undo action', ButtonStyle.Secondary, !s.action && !s.craft),
-      button(cid('dm', 'finish', discordId), '⏩ Finish craft', ButtonStyle.Secondary, !s.craft),
+      button(cid('dm', 'reset', discordId), '↩️ Undo action', ButtonStyle.Secondary, !s.action && !s.craft && !s.paused),
+      button(cid('dm', 'finish', discordId), '⏩ Finish craft', ButtonStyle.Secondary, !s.craft && !s.paused),
       button(cid('dm', 'card', discordId), '🔄'),
     ),
-    admin && row(
-      button(cid('dm', 'rename', discordId), '✏️ Rename'),
-      player.banned_at ? button(cid('dm', 'unban', discordId), '✅ Unban player', ButtonStyle.Success)
-        : button(cid('dm', 'ban', discordId), '🚫 Ban player', ButtonStyle.Danger),
-      button(cid('dm', 'log', discordId, 0), '📒 Log'),
+    row(
+      button(cid('dm', 'history', discordId, 0), '📖 History'),
+      admin && button(cid('dm', 'rename', discordId), '✏️ Rename'),
+      admin && (player.banned_at ? button(cid('dm', 'unban', discordId), '✅ Unban player', ButtonStyle.Success)
+        : button(cid('dm', 'ban', discordId), '🚫 Ban player', ButtonStyle.Danger)),
+      admin && button(cid('dm', 'log', discordId, 0), '📒 Log'),
     ),
     pcMenu && row(pcMenu),
   );
@@ -133,7 +136,7 @@ export function hubAdminView(db, notice = null) {
 // ---- /dm widgets ------------------------------------------------------------------------------
 
 export const PLAYER_ACTIONS = new Set(['card', 'give', 'take', 'reset', 'finish',
-  'rename', 'renameform', 'ban', 'banform', 'unban', 'pc', 'pcban', 'pcbanform', 'pcunban', 'pcdel', 'pcdelyes', 'log']);
+  'rename', 'renameform', 'ban', 'banform', 'unban', 'pc', 'pcban', 'pcbanform', 'pcunban', 'pcdel', 'pcdelyes', 'log', 'history']);
 const ADMIN_ONLY = new Set(['rename', 'renameform', 'ban', 'banform', 'unban', 'pc', 'pcban', 'pcbanform', 'pcunban',
   'pcdel', 'pcdelyes']);
 
@@ -215,6 +218,10 @@ export async function playerWidget(interaction, { db, config, clock }) {
       log('delete PC', c.name);
       return back(`🗑️ Deleted **${c.name}**.`);
     }
+    case 'history':
+      return interaction.update(historyView(db, target, extra, {
+        title: `📖 What ${requirePlayer(db, target, 'That player').name} did`,
+        pageId: (p) => cid('dm', 'history', target, p), back: button(cid('dm', 'card', target), '◀ Back') }));
     case 'log':
       resetLogFilters(me, { target });
       return interaction.update(logView(db, { me, admin }));

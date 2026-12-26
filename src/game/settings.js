@@ -8,6 +8,8 @@ export const SETTINGS = [
     hint: 'e.g. Europe/Madrid' },
   { key: 'resetHour', env: 'DAY_RESET_HOUR', group: 'Game', type: 'int', min: 0, max: 23, label: 'Hour the daily action resets',
     hint: '0-23, in that time zone' },
+  { key: 'reminderHour', env: 'REMINDER_HOUR', group: 'Game', type: 'int', min: 0, max: 23, label: 'Hour of the evening reminder',
+    hint: '0-23, for players who turned it on and have not acted' },
   { key: 'voteFraction', env: 'VOTE_FRACTION', group: 'Votes', type: 'fraction', label: 'Share of yes votes a project needs',
     hint: '0.5 = half, or 50%' },
   { key: 'activeDays', env: 'ACTIVE_DAYS', group: 'Votes', type: 'int', min: 1, max: 365, label: 'Days a player counts as active',
@@ -107,6 +109,6 @@ export function showSetting(def, value) {
   if (value == null || value === '') return '*not set*';
   if (def.type === 'channel' || def.type === 'voice') return `<#${value}>`;
   if (def.type === 'fraction') return `${Math.round(value * 100)}%`;
-  if (def.key === 'resetHour') return `${String(value).padStart(2, '0')}:00`;
+  if (def.key === 'resetHour' || def.key === 'reminderHour') return `${String(value).padStart(2, '0')}:00`;
   return String(value);
 }

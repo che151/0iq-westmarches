@@ -33,7 +33,7 @@ Needs Node.js 22.13 or newer (any later version, including 26, works). The datab
 | `/projects [search] [status]` | Anyone | Hub buildings and upgrades: cost (✓ = the fund has enough), status, what has to be built first |
 | `/propose project` | Players with a character | Posts a Yes/No poll to build that project (see "Hub projects" below) |
 | `/vote-cancel project` | Players with a character | Posts a Yes/No poll to cancel the queued project, e.g. if gathering its materials takes too long. Not possible once it's under construction |
-| `/status` | Players | Whether your action is free today, and how long until the next one. The day resets at `DAY_RESET_HOUR` (default 7:00) in `TIMEZONE` |
+| `/status` | Players | Whether your action is free today, and how long until the next one. The day resets at `DAY_RESET_HOUR` (default 7:00) in `TIMEZONE`. Also here: ⏸️ pause, ▶️ resume or 🚫 cancel your craft, 📖 your action history, and the 🔔 evening reminder |
 | `/dm reset-action` | DMs | Undo a player's action: a gather takes the item back, a running craft refunds the ingredients |
 | `/dm finish-craft` | DMs | Finish a player's running craft now (testing, or story reasons) |
 | `/admin` | DMs, admins | The staff menu: player card, give, take, contributions, quests, staff log, approve/cancel/finish projects, new/edit project, items. Admins also get world, hub fund, settings, SQL, backup and the buttons to post the player and staff panels |
@@ -45,7 +45,7 @@ Needs Node.js 22.13 or newer (any later version, including 26, works). The datab
 | `/dm contributions [player]` | DMs | The last 10 contributions to the hub (filter by player from a dropdown). Revert one made by mistake: it goes back to the player, but only if the hub still has all of it, so nothing already spent on a project can be taken back |
 | `/admin` → 🏦 Hub fund | Admins | The hub fund with ➕ Add and ➖ Take, both with the same picker |
 | `/admin` → 📒 Staff log | DMs, admins | Every DM/admin action, newest first, filtered by player, dates or kind. ↩️ Undo for gives, takes, hub fund changes, bans and renames. Admins see everything; DMs see what they did and what happened to players in their quests or in quests in places they run |
-| `/settings` | Admins | Change settings without a restart: time zone, reset hour, vote share, active days, channels (announcements, staff, quest events), quest event length, role names, backups kept. Stored in the database, they win over `.env` |
+| `/settings` | Admins | Change settings without a restart: time zone, reset hour, reminder hour, vote share, active days, channels (announcements, staff, quest events), quest event length, role names, backups kept. Stored in the database, they win over `.env` |
 | `/admin` → 💾 Send me a backup | Admins | A fresh copy of the database as a private file |
 | `/admin` → 📦 Items | DMs, admins | Search, create and edit items (name, type, rarity, description), where each comes from (a world place) and which hub project unlocks it and the recipe that makes it |
 | `/admin` → ➕ New / ✏️ Edit project | DMs, admins | Hub buildings and upgrades: name, level, days, description, effects (free text for now), costs, and which project unlocks it |
@@ -55,7 +55,7 @@ Needs Node.js 22.13 or newer (any later version, including 26, works). The datab
 | `/dm project add / edit / cost / remove` | DMs | The same, one field at a time (`cost` with amount `0` removes a cost line) |
 | `/dm project approve / cancel / finish` | DMs | Skip a vote, stop a vote/approval/build (a build refunds the hub), or finish a build now |
 
-**Roles.** Admins are members with the `ADMIN_ROLE_NAME` role (default `Admin`), or server admins. They can do everything. DMs are members with the `DM_ROLE_NAME` role (default `DM`), for example players who start running sessions. They get the day-to-day tools: give/take, reset-action, finish-craft, and approve/cancel/finish projects. Only admins can post the panel, change the project list (form, add, edit, cost, remove) and use the SQL button.
+**Roles.** Admins are members with the `ADMIN_ROLE_NAME` role (default `Admin`), or server admins. They can do everything. DMs are members with the `DM_ROLE_NAME` role (default `DM`), for example players who start running sessions. They get the day-to-day tools: give/take, reset-action, finish-craft, and approve/cancel/finish projects. They can also create and edit projects. Only admins can post the panel, delete a project and use the SQL button.
 
 **Staff channel.** Set one (`STAFF_CHANNEL_ID` or `/settings`) and the bot posts there when a command crashes, a background check fails or the daily backup fails, so you don't need to read the server console.
 
@@ -66,6 +66,10 @@ Needs Node.js 22.13 or newer (any later version, including 26, works). The datab
 **Bans.** A banned player can't use any player command or button (they see the reason, if you gave one); DMs can still manage them. A banned PC can't sign up for quests, doesn't count as a PC for voting, and only an admin can delete it. Bans are undone from the same card.
 
 **Quest events.** When a quest with a session date is posted, the bot also creates a Discord server event (📅 Events at the top of the channel list) with the quest's title, details and a link to the post, so players can press "Interested" and get a reminder. Changing the quest or its date updates the event; removing the date deletes it. Closing sign-ups keeps it (the session still happens). Set `QUEST_EVENT_CHANNEL_ID` to a voice channel to put the events there; otherwise they're "somewhere else" events lasting `QUEST_SESSION_HOURS` (default 4).
+
+**Pausing and cancelling a craft.** Pausing gives today's action back, so today doesn't count towards the craft; resuming uses that day's action. You can only have one craft, running or paused. Cancelling returns every ingredient on the game day it was started, or within 6 hours of starting if that ends later. After that it returns 60% of each ingredient, rounded up. Cancelling also frees today's action.
+
+**Evening reminder.** Players can turn it on in `/status`. At `REMINDER_HOUR` (default 20:00) the bot sends them a DM if they haven't used that day's action.
 
 **Unlocked by.** Items, recipes and projects can wait for a hub project. Until that project starts construction they are hidden; while it's being built they show as "🔒 unlocks when X is built"; once it's built they are available. (Item unlocks take effect with the shop and gathering places.)
 

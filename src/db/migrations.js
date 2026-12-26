@@ -133,6 +133,46 @@ export const migrations = [
       UPDATE quests SET location_id = (SELECT id FROM world_locations w WHERE lower(w.name) = lower(quests.continent))
         WHERE continent IS NOT NULL;`,
   },
+  {
+    version: 11,
+    name: 'pause and cancel crafts, evening reminder',
+    // The table is rebuilt because "one action per day" has to skip paused and cancelled crafts
+    // (they give the day back), and SQLite can't change a UNIQUE rule in place.
+    sql: `
+      CREATE TABLE actions_new (
+        id           INTEGER PRIMARY KEY,
+        player_id    INTEGER NOT NULL REFERENCES players(id),
+        game_date    TEXT NOT NULL,                     -- the day it used; for a craft, when it (re)started
+        kind         TEXT NOT NULL CHECK (kind IN ('gather','craft')),
+        source       TEXT,                              -- gather: forage or mining
+        item_id      INTEGER REFERENCES items(id),      -- gather: what was found
+        qty          INTEGER,
+        recipe_id    INTEGER REFERENCES recipes(id),    -- craft: what is being made
+        finishes_on  TEXT,                              -- craft: the day it's delivered (out of date while paused)
+        done         INTEGER NOT NULL DEFAULT 1,        -- craft: 0 until delivered or cancelled
+        started_on   TEXT,                              -- craft: game day it was first started
+        started_at   TEXT,                              -- craft: the exact moment (ISO), for the refund rule
+        total_days   INTEGER,                           -- craft: days it takes in all
+        paused_on    TEXT,                              -- craft: game day it was paused; NULL = running
+        days_left    INTEGER,                           -- craft: days still to go, while paused
+        cancelled_on TEXT,                              -- craft: game day the player cancelled it
+        CHECK (kind = 'gather' OR (recipe_id IS NOT NULL AND finishes_on IS NOT NULL)),
+        CHECK (paused_on IS NULL OR days_left IS NOT NULL)
+      );
+      INSERT INTO actions_new (id, player_id, game_date, kind, item_id, qty, recipe_id, finishes_on, done, started_on, total_days)
+        SELECT id, player_id, game_date, kind, item_id, qty, recipe_id, finishes_on, done,
+          CASE kind WHEN 'craft' THEN game_date END,
+          CASE kind WHEN 'craft' THEN (SELECT days FROM recipes r WHERE r.id = recipe_id) END
+        FROM actions;
+      DROP TABLE actions;
+      ALTER TABLE actions_new RENAME TO actions;
+      -- at most one unfinished craft per player, running or paused
+      CREATE UNIQUE INDEX one_open_craft ON actions(player_id) WHERE done = 0;
+      CREATE UNIQUE INDEX one_action_per_day ON actions(player_id, game_date)
+        WHERE paused_on IS NULL AND cancelled_on IS NULL;
+      ALTER TABLE players ADD COLUMN remind INTEGER NOT NULL DEFAULT 0;  -- wants the evening reminder
+      ALTER TABLE players ADD COLUMN reminded_on TEXT;                   -- last game day it was handled`,
+  },
 ];
 
 export function migrate(db) {

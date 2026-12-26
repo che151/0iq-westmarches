@@ -14,7 +14,7 @@ const PLAYER = [
   ['Your daily action (resets at {reset})', [
     ['/gather', 'forage or mine: roll a d100 and keep what you find'],
     ['/craft', 'pick from what you can make and start it; you are busy until it is finished'],
-    ['/status', 'is your action free, and when is the next one'],
+    ['/status', 'is your action free; pause or cancel your craft, see your history, turn on the evening reminder'],
   ]],
   ['Your stuff', [
     ['/inventory', 'your items and gold (search by name or type)'],

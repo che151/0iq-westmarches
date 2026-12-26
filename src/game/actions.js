@@ -2,7 +2,7 @@
 import { GameError } from './errors.js';
 import { addItem } from './inventory.js';
 import { requirePlayer } from './players.js';
-import { addDays, formatWait, gameDate, nextReset } from './time.js';
+import { addDays, daysBetween, formatWait, gameDate, nextReset } from './time.js';
 import { transaction } from '../db/index.js';
 
 // The moment a given game day starts.
@@ -18,22 +18,25 @@ export function deliverCrafts(db, { now = new Date(), timezone, resetHour, playe
   const today = gameDate(now, timezone, resetHour);
   return transaction(db, () => {
     const due = db.prepare(`
-      SELECT a.id, a.player_id, p.discord_id, r.name AS recipe_name, r.output_item_id, r.output_qty,
-             i.name AS output_name
-      FROM actions a JOIN recipes r ON r.id = a.recipe_id JOIN players p ON p.id = a.player_id
-      JOIN items i ON i.id = r.output_item_id
-      WHERE a.kind = 'craft' AND a.done = 0 AND a.finishes_on <= ? AND (? IS NULL OR a.player_id = ?)`)
+      SELECT id FROM actions
+      WHERE kind = 'craft' AND done = 0 AND paused_on IS NULL AND finishes_on <= ? AND (? IS NULL OR player_id = ?)`)
       .all(today, playerId, playerId);
-    for (const c of due) {
-      addItem(db, c.player_id, c.output_item_id, c.output_qty);
-      db.prepare('UPDATE actions SET done = 1 WHERE id = ?').run(c.id);
-    }
-    return due.map((c) => ({ ...c }));
+    return due.map((c) => deliver(db, c.id));
   });
 }
 
-// What a player is doing today: their action (if any) and any unfinished craft.
-// Finished crafts are delivered first.
+function deliver(db, actionId) {
+  const c = db.prepare(`
+    SELECT a.id, a.player_id, p.discord_id, r.name AS recipe_name, r.output_item_id, r.output_qty, i.name AS output_name
+    FROM actions a JOIN recipes r ON r.id = a.recipe_id JOIN players p ON p.id = a.player_id
+    JOIN items i ON i.id = r.output_item_id WHERE a.id = ?`).get(actionId);
+  addItem(db, c.player_id, c.output_item_id, c.output_qty);
+  db.prepare('UPDATE actions SET done = 1 WHERE id = ?').run(c.id);
+  return { ...c };
+}
+
+// What a player is doing today: their action (if any), the craft they're busy with, or the one they
+// paused (which leaves them free to act). Finished crafts are delivered first.
 export function getStatus(db, discordId, { now = new Date(), timezone, resetHour } = {}) {
   const player = requirePlayer(db, discordId);
   const delivered = deliverCrafts(db, { now, timezone, resetHour, playerId: player.id });
@@ -42,19 +45,21 @@ export function getStatus(db, discordId, { now = new Date(), timezone, resetHour
   const action = db.prepare(`
     SELECT a.*, i.name AS item_name, r.name AS recipe_name FROM actions a
     LEFT JOIN items i ON i.id = a.item_id LEFT JOIN recipes r ON r.id = a.recipe_id
-    WHERE a.player_id = ? AND a.game_date = ?`).get(player.id, today) ?? null;
-  const craft = db.prepare(`
+    WHERE a.player_id = ? AND a.game_date = ? AND a.paused_on IS NULL AND a.cancelled_on IS NULL`).get(player.id, today) ?? null;
+  const open = db.prepare(`
     SELECT a.*, r.name AS recipe_name FROM actions a JOIN recipes r ON r.id = a.recipe_id
     WHERE a.player_id = ? AND a.done = 0`).get(player.id) ?? null;
+  const craft = open && !open.paused_on ? { ...open, days_left: daysBetween(today, open.finishes_on) } : null;
+  const paused = open?.paused_on ? open : null;
   const craftReadyAt = craft ? dayStartsAt(craft.finishes_on, { now, timezone, resetHour }) : null;
-  return { player, today, action, craft, craftReadyAt, delivered, canAct: !action && !craft, now, resetAt };
+  return { player, today, action, craft, paused, craftReadyAt, delivered, canAct: !action && !craft, now, resetAt };
 }
 
 // Throws a friendly error if the player can't take an action today.
 export function assertCanAct(status) {
   if (status.craft) {
     throw new GameError(`You're busy crafting **${status.craft.recipe_name}**. ` +
-      `It's ready in ${formatWait(status.craftReadyAt - status.now)}.`);
+      `It's ready in ${formatWait(status.craftReadyAt - status.now)}. You can pause or cancel it in \`/status\`.`);
   }
   if (status.action) {
     throw new GameError(`You've already used today's action. You can act again in ${formatWait(status.resetAt - status.now)}.`);
@@ -62,11 +67,11 @@ export function assertCanAct(status) {
 }
 
 // DM tool: undo a player's action today. A gather takes the item back;
-// an unfinished craft gives the ingredients back.
+// an unfinished craft gives all the ingredients back. A paused craft is only undone if they did nothing else today.
 export function resetAction(db, discordId, { now = new Date(), timezone, resetHour } = {}) {
   return transaction(db, () => {
     const status = getStatus(db, discordId, { now, timezone, resetHour });
-    const a = status.craft ?? status.action;
+    const a = status.craft ?? status.action ?? status.paused;
     if (!a) throw new GameError(`${status.player.name} hasn't acted today and isn't crafting.`);
     const pid = status.player.id;
     if (a.kind === 'craft' && !a.done) {
@@ -88,7 +93,7 @@ export function resetAction(db, discordId, { now = new Date(), timezone, resetHo
   });
 }
 
-// DM tool for testing: make a player's running craft finish now.
+// DM tool for testing: make a player's craft finish now, running or paused.
 export function finishCraftNow(db, discordId, { now = new Date(), timezone, resetHour } = {}) {
   return transaction(db, () => {
     const player = requirePlayer(db, discordId, 'That player');
@@ -96,8 +101,22 @@ export function finishCraftNow(db, discordId, { now = new Date(), timezone, rese
     const open = db.prepare("SELECT id FROM actions WHERE player_id = ? AND kind = 'craft' AND done = 0").get(player.id);
     if (!open) throw new GameError(`${player.name} isn't crafting anything.`);
     db.prepare('UPDATE actions SET finishes_on = ? WHERE id = ?').run(today, open.id);
-    return { player, delivered: deliverCrafts(db, { now, timezone, resetHour, playerId: player.id }) };
+    return { player, delivered: [deliver(db, open.id)] };
   });
+}
+
+// What a player did, newest first, one page at a time.
+export function actionHistory(db, playerId, { page = 0, size = 10 } = {}) {
+  const total = db.prepare('SELECT count(*) AS n FROM actions WHERE player_id = ?').get(playerId).n;
+  const pages = Math.max(1, Math.ceil(total / size));
+  const p = Math.min(Math.max(0, Number(page) || 0), pages - 1);
+  const rows = db.prepare(`
+    SELECT a.*, i.name AS item_name, r.name AS recipe_name, r.output_qty, o.name AS output_name
+    FROM actions a LEFT JOIN items i ON i.id = a.item_id LEFT JOIN recipes r ON r.id = a.recipe_id
+    LEFT JOIN items o ON o.id = r.output_item_id
+    WHERE a.player_id = ? ORDER BY COALESCE(a.started_on, a.game_date) DESC, a.id DESC LIMIT ? OFFSET ?`)
+    .all(playerId, size, p * size).map((a) => ({ ...a }));
+  return { rows, total, page: p, pages };
 }
 
 export { addDays };

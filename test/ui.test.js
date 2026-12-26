@@ -98,9 +98,9 @@ test('every screen builds valid Discord components', (t) => {
   contribute(db, '1', 'Granite', '2');
   contribute(db, '1', 'gold', '3');
   assert.match(JSON.stringify(json(hubView(db))), /Granite[\s\S]*<@1>: 3 gp \+ 2 items/);
-  assert.match(JSON.stringify(json(statusView(db, '1', clock))), /gather:do:forage/);
+  assert.match(JSON.stringify(json(statusView(db, '1', { clock, config: { reminderHour: 20 } }))), /gather:do:forage/);
   startCraft(db, '1', 'Smelt Iron Ore', clock);
-  assert.doesNotMatch(JSON.stringify(json(statusView(db, '1', clock))), /gather:do/);
+  assert.doesNotMatch(JSON.stringify(json(statusView(db, '1', { clock, config: { reminderHour: 20 } }))), /gather:do/);
   assert.ok(JSON.stringify(json(inventoryView(db, '1'))).includes('Iron Ore'));
 });
 

@@ -1,5 +1,5 @@
 import { SlashCommandBuilder, StringSelectMenuBuilder } from 'discord.js';
-import { findRecipes, getRecipe, listRecipes, prepareCraft, startCraft } from '../game/crafting.js';
+import { assertNoPausedCraft, findRecipes, getRecipe, listRecipes, prepareCraft, startCraft } from '../game/crafting.js';
 import { assertCanAct, getStatus } from '../game/actions.js';
 import { ButtonStyle, button, card, cid, COLORS, line, open, paginate, row, table, text, view } from '../ui/kit.js';
 import { recipeTable } from './recipes.js';
@@ -24,7 +24,7 @@ export function confirmView(db, discordId, recipeName, clock, back = null) {
         { key: 'name', title: 'Uses', max: 24 }, { key: 'qty', title: 'Qty', align: 'right' },
         { key: 'left', title: 'Left after', align: 'right' }])),
       recipe.requires && text(`-# Requires: ${recipe.requires}`),
-      text("-# This uses today's action, and you can't act again until it's finished.")),
+      text("-# This uses today's action, and you can't act again until it's finished, unless you pause or cancel it.")),
     row(
       button(cid('craft', 'confirm', recipe.id), 'Start crafting', ButtonStyle.Success),
       button(cid('craft', 'cancel'), 'Cancel'),
@@ -39,6 +39,7 @@ const PAGE = 8;
 export function pickView(db, discordId, clock, page = 0) {
   const status = getStatus(db, discordId, { now: new Date(), ...clock });
   assertCanAct(status); // busy or already acted today: say so right away
+  assertNoPausedCraft(status);
   const found = findRecipes(db, status.player.id, '', { onlyCraftable: true });
   if (!found.length) {
     return view(card(COLORS.stone, text("## 🔨 Craft\nYou don't have the materials for any recipe yet. " +

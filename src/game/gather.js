@@ -19,8 +19,8 @@ export function gather(db, discordId, source, { now = new Date(), timezone, rese
       LEFT JOIN items i ON i.id = g.item_id WHERE g.source = ? AND g.roll = ?`).get(source, n);
     if (!entry) throw new Error(`No ${source} table entry for roll ${n}`);
     const qty = entry.id ? 1 : 0;
-    db.prepare(`INSERT INTO actions (player_id, game_date, kind, item_id, qty)
-      VALUES (?, ?, 'gather', ?, ?)`).run(status.player.id, status.today, entry.id, qty);
+    db.prepare(`INSERT INTO actions (player_id, game_date, kind, source, item_id, qty)
+      VALUES (?, ?, 'gather', ?, ?, ?)`).run(status.player.id, status.today, source, entry.id, qty);
     if (entry.id) addItem(db, status.player.id, entry.id, qty);
     return {
       player: status.player, source, roll: n, qty, resetAt: status.resetAt,
