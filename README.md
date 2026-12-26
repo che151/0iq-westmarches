@@ -11,7 +11,7 @@ Needs Node.js 22.13 or newer (any later version, including 26, works). The datab
 
 1. `npm install`
 2. Copy `.env.example` to `.env` and fill in `DISCORD_TOKEN`, `CLIENT_ID` and `GUILD_ID`. **Never commit `.env` or share the token.** On a hosting site, put these in its secrets/environment settings instead.
-3. (Optional) `npm run build-db` creates `westmarches.db` with all items, gather tables, recipes and projects. `npm start` does this by itself the first time if there's no database yet. It never overwrites an existing one.
+3. (Optional) `npm run build-db` creates `westmarches.db` with all items, gathering places, recipes and projects. `npm start` does this by itself the first time if there's no database yet. It never overwrites an existing one.
 4. `npm run deploy-commands` registers the slash commands on your server (again whenever commands change).
 5. `npm start`
 
@@ -25,7 +25,7 @@ Needs Node.js 22.13 or newer (any later version, including 26, works). The datab
 | `/register` | Anyone | Join the game |
 | `/character add / sheet / list / remove` | Players | Manage your characters and their sheet links |
 | `/inventory [search]` | Players | Your items and gold; search by type (`gem`, `ores`, `herb`...) or name |
-| `/gather forage` / `/gather mining` | Players | Use today's action: roll d100 on the table and get that item. A 100 pings the DMs for a secret discovery |
+| `/gather [where]` | Players | Use today's action: pick foraging or mining, then a place (with only one open, it rolls right away). A d100 on that place's table decides what you find and how many. A 100 pings the DMs for a secret discovery |
 | `/recipes [search] [craftable]` | Players | Look up recipes by name, result, ingredient or category, with ✅/❌ for what you can make |
 | `/craft [recipe]` | Players | Without a recipe: pick from the recipes you have every ingredient for. Use today's action: takes the ingredients and starts the craft. You're busy until it's done; the result arrives at the reset hour of the finish day, with a DM from the bot |
 | `/contribute [item amount]` | Players | Give items or gold to the hub fund (`all` gives everything of that item). Without an item: a picker of your inventory (search or browse by type, pick several, say how many). Free, doesn't use your action |
@@ -36,7 +36,7 @@ Needs Node.js 22.13 or newer (any later version, including 26, works). The datab
 | `/status` | Players | Whether your action is free today, and how long until the next one. The day resets at `DAY_RESET_HOUR` (default 7:00) in `TIMEZONE`. Also here: ⏸️ pause, ▶️ resume or 🚫 cancel your craft, 📖 your action history, and the 🔔 evening reminder |
 | `/dm reset-action` | DMs | Undo a player's action: a gather takes the item back, a running craft refunds the ingredients |
 | `/dm finish-craft` | DMs | Finish a player's running craft now (testing, or story reasons) |
-| `/admin` | DMs, admins | The staff menu: player card, give, take, contributions, quests, staff log, approve/cancel/finish projects, new/edit project, items. Admins also get world, hub fund, settings, SQL, backup and the buttons to post the player and staff panels |
+| `/admin` | DMs, admins | The staff menu: player card, give, take, contributions, quests, staff log, approve/cancel/finish projects, new/edit project, items, gathering places. Admins also get world, hub fund, settings, SQL, backup and the buttons to post the player and staff panels |
 | `/admin` → 🛠️ SQL | Admins | Run one SQL statement: reads show a table, changes ask for confirmation and make a backup first |
 | `/dm panel` | Admins | Post the welcome panel with buttons in the current channel |
 | `/quest new` | DMs | A step-by-step quest form: title, quest giver, description, type, continent, players (a range like `3-5`), suggested level, reward, and a 📅 date picker (day, hour, minutes and your own time zone; everyone sees the time converted to theirs), all optional except the title. **Post** puts it in the announcements channel |
@@ -48,6 +48,7 @@ Needs Node.js 22.13 or newer (any later version, including 26, works). The datab
 | `/settings` | Admins | Change settings without a restart: time zone, reset hour, reminder hour, vote share, active days, channels (announcements, staff, quest events), quest event length, role names, backups kept. Stored in the database, they win over `.env` |
 | `/admin` → 💾 Send me a backup | Admins | A fresh copy of the database as a private file |
 | `/admin` → 📦 Items | DMs, admins | Search, create and edit items (name, type, rarity, description), where each comes from (a world place) and which hub project unlocks it and the recipe that makes it |
+| `/admin` → 🌿 Gathering | DMs, admins | The places to forage and mine: their d100 tables, name and description, which hub project opens them, and where they are in the world. Also new places and new activities (fishing…) |
 | `/admin` → ➕ New / ✏️ Edit project | DMs, admins | Hub buildings and upgrades: name, level, days, description, effects (free text for now), costs, and which project unlocks it |
 | `/admin` → 🗺️ World | Admins | Continents and the places inside them (any depth) with their type and DM. A place without its own DM is run by its parent's DM. Quests pick a continent, then a place |
 | `/dm give` / `/dm take` | DMs | Give or take items or gold, e.g. session loot. Gold amounts: `3 gp 5 sp`, `250 cp`, or `3` for 3 gp |
@@ -71,7 +72,9 @@ Needs Node.js 22.13 or newer (any later version, including 26, works). The datab
 
 **Evening reminder.** Players can turn it on in `/status`. At `REMINDER_HOUR` (default 20:00) the bot sends them a DM if they haven't used that day's action.
 
-**Unlocked by.** Items, recipes and projects can wait for a hub project. Until that project starts construction they are hidden; while it's being built they show as "🔒 unlocks when X is built"; once it's built they are available. (Item unlocks take effect with the shop and gathering places.)
+**Unlocked by.** Items, recipes and projects can wait for a hub project. Until that project starts construction they are hidden; while it's being built they show as "🔒 unlocks when X is built"; once it's built they are available. (An item's own unlock takes effect with the shop. When gathering, what counts is the place.)
+
+**Gathering places.** Each activity has places, and each place has its own d100 table where a range of rolls gives an item and an amount, e.g. `1-10 Copper Ore x1-3`. Green Coast and Mine level 1 are open from the start. The Ranger's Lodge opens Mistwood (level 1) and Dragonwild (level 2), and the Mine projects open mine levels 2 and 3. 🎲 **Edit table** shows the whole table as text, one line per result; it's only saved if every roll from 1 to 100 has exactly one result. To change just an item or an amount, pick its line from the list.
 
 **Running SQL.** The database is one SQLite file, so you can open a copy with DB Browser for SQLite, or run `sqlite3 westmarches.db` on the server. From Discord, admins can use `/admin` → 🛠️ **SQL**. Reads show a table right away. Anything that would change data shows the statement with a **Run it** button first, and a backup is saved just before it runs.
 
@@ -92,7 +95,7 @@ Command answers are always private: they appear in the chat where the command wa
 
 The bot checks polls, funds and builds once a minute. A building's level 2 can only be proposed once level 1 is built.
 
-The starting list is in `db/data/projects.tsv` (made-up test projects for now). Edit it in a spreadsheet, then run `npm run load-projects` to add the new rows to an existing database. Projects already in the database are skipped, so changes made with `/dm project` are never overwritten.
+The starting list is in `db/data/projects.tsv`. Edit it in a spreadsheet, then run `npm run load-projects` to add the new rows to an existing database. Projects already in the database are skipped, so changes made with `/dm project` are never overwritten.
 
 ## Backups
 
@@ -141,11 +144,13 @@ Either way, after the first start, run `npm run load-projects` only if you chang
 
 New tables or columns go in `src/db/migrations.js`, never by editing `db/schema.sql` alone. The bot applies them automatically on startup, so an existing `westmarches.db` keeps its players and items.
 
+New items, recipes, projects and gathering places from `db/data/` are added once per update, also on startup (`src/db/catalog.js`; raise `VERSION` there to send out another one). It only adds what's missing and corrects values nobody has changed, so DM edits are kept. Projects already being voted on, approved or built keep their costs. The console lists what it did.
+
 ## How the code is laid out
 
 ```
 db/schema.sql         the tables
-db/data/*.tsv         items, the d100 forage/mining tables, recipes and hub projects (open in any spreadsheet)
+db/data/*.tsv         items, gathering places and their d100 tables, recipes and hub projects (open in any spreadsheet)
 scripts/build-db.js   builds the database from db/
 scripts/load-projects.js  adds new rows of projects.tsv to an existing database
 scripts/backup.js     npm run backup

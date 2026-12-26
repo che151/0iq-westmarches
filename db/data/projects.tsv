@@ -1,8 +1,15 @@
-name	building	level	build_days	description	costs
-Forge level 1	Forge	1	3	A proper hub forge. Smelting and smithing recipes no longer need a trip to town.	50 gp; 10 Granite; 5 Wooden Plank; 5 Iron Ingot
-Forge level 2	Forge	2	5	Bigger furnace and a master's anvil, fit for steel work.	150 gp; 10 Steel Ingot; 10 Coal; 10 Granite
-Adventurer's Guild level 1	Adventurer's Guild	1	2	A notice board under a roof, with a counter and a guild clerk.	25 gp; 10 Wooden Plank; 5 Limestone
-Adventurer's Guild level 2	Adventurer's Guild	2	4	A real hall with rooms to rent and a map room.	100 gp; 20 Wooden Plank; 10 Limestone; 5 Slate
-Docks level 1	Docks	1	4	A sturdy pier so ships from all three continents can moor.	80 gp; 20 Wooden Plank; 5 Iron Ingot
-Herb Garden			2	Walled beds for growing common herbs near the hub.	10 gp; 5 Limestone; 3 Greenleaf
-Lighthouse			6	A stone lighthouse that guides ships to the island at night.	200 gp; 30 Granite; 10 Marble; 5 Copper Ingot
+name	building	level	build_days	description	costs	effects
+Forge level 1	Forge	1	3	A proper hub forge. Smelting and smithing recipes no longer need a trip to town.	40 gp; 8 Granite; 4 Wooden Plank; 4 Iron Ingot	Unlocks steel, silver and nickel, weapons, metal armor and faster iron and copper smelting.
+Ranger's Lodge level 1	Ranger's Lodge	1	4	A log cabin for scouts, with racks for drying hides.	55 gp; 15 Wooden Plank; 7 Leather	Opens the Mistwood for foraging.
+Mine level 2	Mine	2	5	Shafts, supports and a lift down to the deep veins.	75 gp; 15 Wooden Plank; 16 Stone Block; 4 Bronze Ingot; 3 Iron Ingot	Opens Mine level 2: Deep Veins.
+Alchemist's Workshop level 1	Alchemist's Workshop	1	4	Benches, stills and shelves of glass jars.	75 gp; 8 Brick; 6 Wooden Plank; 2 Brass Ingot; 1 Lead Ingot	Unlocks stronger potions, poisons and alchemical flasks.
+Forge level 2	Forge	2	5	Bigger furnace and a master's anvil, fit for steel work.	110 gp; 8 Brick; 11 Steel Ingot; 8 Coal; 8 Granite	Unlocks hardened steel, gold, cobalt, magical cores and +1 gear.
+Ranger's Lodge level 2	Ranger's Lodge	2	8	A watchtower, stables and maps of the far wilds.	225 gp; 30 Wooden Plank; 7 Reinforced Leather; 5 Strong Cloth	Opens the Dragonwild for foraging.
+Mine level 3	Mine	3	10	Tunnels braced against heat, down to where the wyrms once slept.	300 gp; 30 Wooden Plank; 32 Stone Block; 11 Steel Ingot; 4 Hardened Steel Ingot	Opens Mine level 3: Wyrmdeep.
+Alchemist's Workshop level 2	Alchemist's Workshop	2	7	A proper laboratory with a mana-fed furnace.	225 gp; 18 Brick; 2 Silver Ingot; 3 Cut Quartz; 1 Refined Mana Crystal	Unlocks the best potions, the Dragonblood Elixir and the Worldroot Staff.
+Forge level 3	Forge	3	12	A forge hot enough for mithral and dragonsteel.	450 gp; 24 Brick; 11 Hardened Steel Ingot; 2 Cobalt Ingot; 4 Adamantine Ore; 2 Mithral Ore	Unlocks mithral, adamantine, dragonsteel, draconic cores and +2 gear.
+Adventurer's Guild level 1	Adventurer's Guild	1	2	A notice board under a roof, with a counter and a guild clerk.	20 gp; 8 Wooden Plank; 4 Limestone	
+Adventurer's Guild level 2	Adventurer's Guild	2	4	A real hall with rooms to rent and a map room.	75 gp; 15 Wooden Plank; 8 Limestone; 4 Slate	
+Docks level 1	Docks	1	4	A sturdy pier so ships from all three continents can moor.	60 gp; 15 Wooden Plank; 4 Iron Ingot	
+Herb Garden			2	Walled beds for growing common herbs near the hub.	8 gp; 4 Limestone; 2 Greenleaf	
+Lighthouse			6	A stone lighthouse that guides ships to the island at night.	150 gp; 22 Granite; 8 Marble; 4 Copper Ingot	

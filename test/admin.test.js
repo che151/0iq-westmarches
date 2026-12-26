@@ -34,7 +34,7 @@ test('bad SQL and several statements are refused clearly', (t) => {
   assert.throws(() => tryRead(file, 'SELEC nope'), /SQL error: .*syntax error/);
   assert.throws(() => tryRead(file, 'SELECT 1; DELETE FROM items'), /One statement at a time/);
   assert.deepEqual(tryRead(file, "SELECT 'a;b' AS x").rows.map((r) => r.x), ['a;b']);
-  assert.throws(() => runWrite(db, 'DELETE FROM items'), /SQL error: .*FOREIGN KEY/); // gather_rolls still point at items
+  assert.throws(() => runWrite(db, 'DELETE FROM items'), /SQL error: .*FOREIGN KEY/); // area_rolls still point at items
   assert.ok(db.prepare('SELECT count(*) n FROM items').get().n > 200); // nothing deleted
 });
 

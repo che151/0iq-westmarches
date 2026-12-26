@@ -372,6 +372,12 @@ export function removeProject(db, name) {
     if (p.status !== 'available') {
       throw new GameError(`Only available projects can be removed. Use \`/dm project cancel\` first.`);
     }
+    const waiting = ['items', 'recipes', 'areas', 'hub_projects'].flatMap((t) =>
+      db.prepare(`SELECT name FROM ${t} WHERE unlocked_by = ? ORDER BY name`).all(p.id).map((r) => r.name));
+    if (waiting.length) {
+      throw new GameError(`**${p.name}** unlocks ${waiting.slice(0, 5).join(', ')}${waiting.length > 5 ? ` and ${waiting.length - 5} more` : ''}. ` +
+        'Change what unlocks them first.');
+    }
     db.prepare('DELETE FROM project_costs WHERE project_id = ?').run(p.id);
     db.prepare('DELETE FROM hub_projects WHERE id = ?').run(p.id);
     return p;
@@ -505,12 +511,14 @@ export function loadProjects(db, rows) {
   return transaction(db, () => {
     const added = [];
     for (const r of rows) {
-      if (db.prepare('SELECT 1 FROM hub_projects WHERE lower(name) = lower(?)').get(r.name)) continue;
+      if (db.prepare(`SELECT 1 FROM hub_projects WHERE lower(name) = lower(?) OR (building = ? AND level = ?)`)
+        .get(r.name, r.building || null, r.level ? Number(r.level) : null)) continue;
       const p = addProject(db, {
         name: r.name, building: r.building || null, level: r.level ? Number(r.level) : null,
         buildDays: Number(r.build_days || 1), description: r.description || null,
       });
       for (const c of parseCostList(r.costs)) setCost(db, p.name, c.itemName, c.amount);
+      if (r.effects) db.prepare('UPDATE hub_projects SET effects = ? WHERE id = ?').run(r.effects, p.id);
       added.push(p.name);
     }
     return added;

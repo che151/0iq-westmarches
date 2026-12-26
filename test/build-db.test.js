@@ -5,8 +5,8 @@ import { freshDb } from './helpers.js';
 test('catalog loads every item, roll and recipe', (t) => {
   const db = freshDb(t);
   const n = (sql) => db.prepare(sql).get().n;
-  assert.equal(n('SELECT count(*) n FROM gather_rolls'), 200);
-  assert.equal(n('SELECT count(*) n FROM recipes'), 72);
+  assert.equal(n('SELECT count(*) n FROM areas'), 6);
+  assert.equal(n('SELECT count(*) n FROM recipes'), 112);
   assert.equal(n("SELECT count(*) n FROM items WHERE name = 'Coins'"), 1);
 });
 
@@ -31,6 +31,6 @@ test('every item has a type players can filter by', (t) => {
 
 test('a 100 is a secret discovery, not an item', (t) => {
   const db = freshDb(t);
-  const roll = db.prepare("SELECT item_id FROM gather_rolls WHERE source = 'mining' AND roll = 100").get();
-  assert.equal(roll.item_id, null);
+  const rolls = db.prepare('SELECT item_id FROM area_rolls WHERE roll_to = 100').all();
+  assert.deepEqual(rolls.map((r) => r.item_id), Array(6).fill(null));
 });

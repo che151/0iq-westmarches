@@ -38,7 +38,7 @@ export function itemsView(db, search = null, notice = null) {
   );
 }
 
-const projectOptions = (db, current) => [{ label: 'Nothing (always available)', value: '0', default: !current },
+export const projectOptions = (db, current) => [{ label: 'Nothing (always available)', value: '0', default: !current },
   ...db.prepare('SELECT id, name FROM hub_projects ORDER BY building IS NULL, building, level, name LIMIT 24').all()
     .map((p) => ({ label: p.name.slice(0, 100), value: String(p.id), default: p.id === current }))];
 
@@ -55,7 +55,8 @@ export function itemCard(db, id, notice = null) {
       line(),
       text(`**Comes from:** ${i.origin ?? '*not set*'}\n` +
         `**Unlocked by:** ${i.unlock ? `${i.unlock.name} (${STATUS_LABEL[i.unlock.status] ?? i.unlock.status})` : 'nothing, always available'}\n` +
-        `**Used in:** ${u.gather} gathering roll${u.gather === 1 ? '' : 's'} · made by ${u.recipesOut} recipe${u.recipesOut === 1 ? '' : 's'} · ` +
+        `**Gathered at:** ${u.gather.join(', ') || 'nowhere'}\n` +
+        `**Used in:** made by ${u.recipesOut} recipe${u.recipesOut === 1 ? '' : 's'} · ` +
         `ingredient in ${u.recipesIn} · ${u.owners} player${u.owners === 1 ? '' : 's'} own some`),
       recipes.length && text('**Recipes that make it:** ' + recipes.map((r) => `${r.name}${r.unlock_name ? ` (🔒 ${r.unlock_name})` : ''}`).join(', ')),
       text('-# Items and recipes locked by a project stay hidden until it starts building, then show as locked until it is built.')),
