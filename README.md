@@ -23,7 +23,8 @@ Needs Node.js 22.13 or newer (any later version, including 26, works). The datab
 | --- | --- | --- |
 | `/help` | Anyone | What the bot does and its commands (DMs also see the DM tools) |
 | `/register` | Anyone | Join the game |
-| `/character add / sheet / list / remove` | Players | Manage your characters: class, subclass and level (picked from lists) and sheet links |
+| `/character add / sheet / list / remove` | Players | Manage your characters: level, classes and subclasses (picked from lists, multiclassing too) and sheet links. Players set the level once; after that only DMs change it, and the player picks which class each new level goes in |
+| `/dm level-up <player>` | DMs, admins | A PC goes up a level and its player gets a message to update the sheet. Also on the player card, where the level can be corrected. When a quest is marked as played, ⬆️ Level up does it for everyone who came |
 | `/inventory [search]` | Players | Your items and gold; search by type (`gem`, `ores`, `herb`...) or name |
 | `/gather [where]` | Players | Use today's action: pick foraging or mining, then a place (with only one open, it rolls right away). A d100 on that place's table decides what you find and how many. A 100 pings the DMs for a secret discovery |
 | `/recipes [search] [craftable]` | Players | Look up recipes by name, result, ingredient or category, with ✅/❌ for what you can make |

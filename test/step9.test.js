@@ -10,7 +10,8 @@ import {
   cancelQuest, createDraft, deny, dueDayReminders, finishQuest, getQuest, levelWarning, markPosted, questList, setAttendance,
   setCoDm, setOpen, setRewards, signUp, signups, updateQuest, withdraw,
 } from '../src/game/quests.js';
-import { addClass, buildText, deleteClass, listClasses, setBuild } from '../src/game/classes.js';
+import { addClass, buildText, deleteClass, listClasses } from '../src/game/classes.js';
+import { addClassLevels, clearClasses, levelUp, setLevel, setStartLevel, setSubclass } from '../src/game/classes.js';
 import { getStatus, resetAction } from '../src/game/actions.js';
 import { gather, listAreas, setAreaLocation } from '../src/game/gather.js';
 import { openDiscoveries } from '../src/game/discoveries.js';
@@ -226,12 +227,15 @@ test('classes, subclasses and levels, and the warning outside a quest\'s levels'
   const wizard = listClasses(db).find((c) => c.name === 'Wizard');
   const evoker = listClasses(db, wizard.id).find((c) => c.name === 'Evoker');
   for (const c of listClasses(db)) assert.ok(listClasses(db, c.id).length <= 25 && listClasses(db, c.id).length > 0);
-  assert.throws(() => setBuild(db, '1', pcs[1].id, { subclassId: evoker.id }), /isn't from this PC's class/);
-  let c = setBuild(db, '1', pcs[1].id, { classId: wizard.id, level: 2 });
-  c = setBuild(db, '1', pcs[1].id, { subclassId: evoker.id });
-  assert.equal(buildText(c), 'level 2 Wizard (Evoker)');
-  assert.throws(() => setBuild(db, '1', pcs[1].id, { level: 21 }), /1 to 20/);
-  assert.throws(() => setBuild(db, '2', pcs[1].id, { level: 3 }), /doesn't exist/);
+  const pc = pcs[1].id;
+  assert.throws(() => setSubclass(db, '1', pc, evoker.id), /isn't from one of this PC's classes/);
+  assert.throws(() => addClassLevels(db, '1', pc, wizard.id), /already in a class/); // no level yet
+  assert.throws(() => setStartLevel(db, '1', pc, 21), /1 to 20/);
+  assert.throws(() => setStartLevel(db, '2', pc, 3), /doesn't exist/);
+  setStartLevel(db, '1', pc, 2);
+  assert.throws(() => setStartLevel(db, '1', pc, 3), /Only a DM/);
+  addClassLevels(db, '1', pc, wizard.id, 2);
+  assert.equal(buildText(setSubclass(db, '1', pc, evoker.id)), 'level 2 Wizard (Evoker)');
   const q = getQuest(db, id);
   assert.match(levelWarning(q, 2), /level 2, and this quest is for level 3–5/);
   assert.equal(levelWarning(q, 5), null);
@@ -240,8 +244,14 @@ test('classes, subclasses and levels, and the warning outside a quest\'s levels'
   assert.match(v.text, /You're in![\s\S]*⚠️ \*\*Elra\*\* has level 2/);
   v = await press(quest, ctx, `quest:dm:${id}`, { user: 'x', role: 'DM' });
   assert.match(v.text, /level 2 Wizard \(Evoker\) · ⚠️ level/);
-  v = await press(character, ctx, `character:class:${pcs[1].id}`, { user: '1', values: [String(listClasses(db)[0].id)] });
-  assert.match(v.text, /Level 2 Artificer\*\*/); // another class clears the subclass
+  v = await press(character, ctx, `character:redo:${pc}`, { user: '1' });
+  assert.match(v.text, /2 levels to put in a class/);
+  v = await press(character, ctx, `character:class:${pc}`, { user: '1', values: [String(wizard.id)] });
+  assert.equal(v.kind, 'modal'); // how many of the two
+  await press(character, ctx, `character:classform:${pc}:${wizard.id}`, { user: '1', fields: { levels: '1' } });
+  v = await press(character, ctx, `character:class:${pc}`, { user: '1', values: [String(listClasses(db)[0].id)] });
+  assert.match(v.text, /Level 2: Artificer 1 \/ Wizard 1\*\*/);
+  assert.ok(!v.ids.some((x) => x.startsWith('character:class:') || x.startsWith('character:level')));
   await press(admin, ctx, 'admin:c:home', { role: 'Admin' });
   v = await press(admin, ctx, `admin:c:newform:${wizard.id}`, { role: 'Admin', fields: { name: 'Hedge Mage' } });
   assert.match(v.text, /Added \*\*Hedge Mage/);

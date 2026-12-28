@@ -423,6 +423,25 @@ export const migrations = [
       ALTER TABLE new_trade_items RENAME TO trade_items;
       CREATE INDEX trades_open ON trades(status, to_id);`,
   },
+  {
+    version: 18,
+    name: 'multiclassing and level ups',
+    sql: `
+      CREATE TABLE character_classes (      -- a PC's classes, with the levels in each
+        character_id INTEGER NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+        class_id     INTEGER NOT NULL REFERENCES classes(id),
+        subclass_id  INTEGER REFERENCES classes(id),
+        level        INTEGER NOT NULL CHECK (level > 0),
+        PRIMARY KEY (character_id, class_id)
+      );
+      -- characters.level is the total. Levels not in a class yet are waiting for the player to pick one
+      UPDATE characters SET level = 1 WHERE level IS NULL AND class_id IS NOT NULL;
+      INSERT INTO character_classes (character_id, class_id, subclass_id, level)
+        SELECT id, class_id, subclass_id, level FROM characters WHERE class_id IS NOT NULL;
+      ALTER TABLE characters DROP COLUMN subclass_id;
+      ALTER TABLE characters DROP COLUMN class_id;
+      ALTER TABLE quests ADD COLUMN level_up INTEGER NOT NULL DEFAULT 0;  -- 1: everyone who came goes up a level when it's played`,
+  },
 ];
 
 export function migrate(db) {

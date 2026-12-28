@@ -4,7 +4,7 @@ import {
 } from 'discord.js';
 import {
   allow, attendees, cancelQuest, canManage, checkCap, clearSession, coDms, createDraft, deleteDraft, deny, finishQuest, formatRange,
-  getQuest, getRewards, levelWarning, lootPlan, markPosted, QUEST_TYPES, questList, requireManage, rewardText, setAttendance,
+  getQuest, getRewards, levelWarning, lootPlan, markPosted, QUEST_TYPES, questList, requireManage, rewardText, setAttendance, setLevelUp,
   setCoDm, setOpen, setOutcome, setRewards, setQuestLocation, setSessionPart, signUp, signupState, signups, TIME_ZONES, updateQuest, updateQuestDetails, withdraw,
 } from '../game/quests.js';
 import { wallClock, offsetAt } from '../game/time.js';
@@ -15,7 +15,7 @@ import { notifyOverCap } from '../questWatch.js';
 import { archiveRoom, sayInRoom, syncRoom } from '../questRooms.js';
 import { buildText } from '../game/classes.js';
 import { addMode, clearPicked, pickerView, pickerWidget } from './picker.js';
-import { form as inputForm } from './staff-ui.js';
+import { form as inputForm, tellLevelUp } from './staff-ui.js';
 import { ButtonStyle, button, card, cid, COLORS, line, note, open, row, text, view } from '../ui/kit.js';
 import { isAdmin, isDm, requireDm } from './util.js';
 import { listLocations, placesIn } from '../game/world.js';
@@ -211,6 +211,7 @@ function playedView(db, q, notice = null) {
       line(),
       text(`**Loot**\n${plan.map((p) => `• **${p.character_name ?? p.player_name}** <@${p.discord_id}>: ${rewardText(p.items) || '*nothing*'}`)
         .join('\n').slice(0, 2000) || '*Nobody came.*'}`),
+      q.level_up && text(`**⬆️ Level up**\nEveryone who came goes up a level: ${plan.map((p) => `**${p.character_name ?? p.player_name}**`).join(', ') || '*nobody*'}`.slice(0, 600)),
       text(`**What happened**\n${q.outcome ?? '*Not written yet (optional). It goes on the quest board.*'}`)),
     all.length && row(new StringSelectMenuBuilder().setCustomId(cid('quest', 'came', q.id)).setPlaceholder('Who came?')
       .setMinValues(0).setMaxValues(Math.min(25, all.length))
@@ -218,9 +219,18 @@ function playedView(db, q, notice = null) {
     plan.length && row(new StringSelectMenuBuilder().setCustomId(cid('quest', 'extra', q.id)).setPlaceholder('Give one player something extra…')
       .addOptions(plan.slice(0, 25).map((s) => ({ label: name(s), value: String(s.player_id) })))),
     row(button(cid('quest', 'rewards', q.id, 'p'), '🎁 What each player gets', ButtonStyle.Primary),
-      button(cid('quest', 'outcome', q.id, 'p'), '📝 What happened', ButtonStyle.Primary)),
+      button(cid('quest', 'outcome', q.id, 'p'), '📝 What happened', ButtonStyle.Primary),
+      button(cid('quest', 'levelup', q.id, q.level_up ? 0 : 1), q.level_up ? '⬆️ Level up: yes' : '⬆️ Level up: no', q.level_up ? ButtonStyle.Success : ButtonStyle.Secondary)),
     row(button(cid('quest', 'finish', q.id), '✅ Finish and give the loot', ButtonStyle.Success), button(cid('quest', 'edit', q.id), '◀ Back')),
   );
+}
+
+// Who went up, and who came but couldn't (no level set, already 20, or the PC is gone).
+function leveledText(db, q, leveled) {
+  if (!q.level_up) return '';
+  const missed = attendees(db, q.id).filter((s) => !leveled.some((c) => c.id === s.character_id));
+  return (leveled.length ? `\n⬆️ ${leveled.map((c) => `**${c.name}** is level ${c.level}`).join(', ')}.` : '') +
+    (missed.length ? `\n⚠️ No level up for ${missed.map((s) => `**${s.character_name ?? s.player_name}**`).join(', ')}: no level set, already 20, or no PC.` : '');
 }
 
 // Tells people about the end of a quest: in its channel if there is one, else one by one by DM.
@@ -507,6 +517,7 @@ export async function handleWidget(interaction, ctx) {
     case 'extra': return interaction.update(openLoot(db, me, id, Number(interaction.values[0]), 'p'));
     case 'played': return interaction.update(playedView(db, getQuest(db, id)));
     case 'came': return interaction.update(playedView(db, setAttendance(db, id, interaction.values)));
+    case 'levelup': return interaction.update(playedView(db, setLevelUp(db, id, extra === '1')));
     case 'outcome': {
       const q = getQuest(db, id);
       return interaction.showModal(inputForm(cid('quest', 'outcomeform', id, extra), 'What happened', [
@@ -520,8 +531,8 @@ export async function handleWidget(interaction, ctx) {
     }
     case 'finish': {
       await interaction.deferUpdate();
-      const { quest: q, loot } = finishQuest(db, id, me);
-      await interaction.editReply(staffView(db, q, who, '🏁 Done. The loot was given; you can undo a gift from the staff log.'));
+      const { quest: q, loot, leveled } = finishQuest(db, id, me);
+      await interaction.editReply(staffView(db, q, who, '🏁 Done. The loot was given; you can undo a gift from the staff log.' + leveledText(db, q, leveled)));
       await refreshPost(interaction, db, id);
       await syncQuestEvent(interaction, db, config, id);
       if (q.outcome) {
@@ -531,6 +542,7 @@ export async function handleWidget(interaction, ctx) {
       if (loot.length && !await sayInRoom(interaction.client, ctx, id, `🏁 **${q.title}** is done, thanks for playing! The loot is in your 🎒 inventory:\n${lines}`, loot.map((l) => l.discord_id))) {
         for (const l of loot) await tellPlayers(interaction, ctx, id, [l], `🏁 **${q.title}** is done, thanks for playing!${l.items.length ? ` You got **${rewardText(l.items)}**.` : ''}`, 'inventory');
       }
+      for (const c of leveled) await tellLevelUp(interaction.client, c, q.title);
       return archiveRoom(interaction.client, ctx, id);
     }
     case 'cancel':

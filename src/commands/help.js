@@ -9,7 +9,7 @@ export const data = new SlashCommandBuilder()
 const PLAYER = [
   ['Getting started', [
     ['/register', 'join the game'],
-    ['/character add', 'add a PC with class and level (you need one to vote, propose and join quests)'],
+    ['/character add', 'add a PC with level and classes (needed to vote, propose and join quests)'],
   ]],
   ['Your daily action (resets at {reset})', [
     ['/gather', 'forage or mine: pick a place, roll a d100 and keep what you find'],
@@ -35,9 +35,10 @@ const PLAYER = [
 const DM = [
   ['/admin', 'the staff menu: every DM tool below behind buttons (admins also get the admin tools)'],
   ['/quest new', 'write a quest step by step and post it; players sign up with a button'],
-  ['/quest list · mine', 'every quest on now, or yours: edit, sign-ups, co-DMs, rewards, 🏁 played, cancel'],
+  ['/quest list · mine', 'every quest on now, or yours: edit, sign-ups, co-DMs, rewards, 🏁 played (loot, level up), cancel'],
   ['/dm player', "a player's card: inventory, PCs and today's action, with buttons to give, take, undo or finish"],
-  ['/dm give · take', 'items or gold, e.g. session loot (leave the item empty for a form or their inventory)'],
+  ['/dm level-up', 'a PC goes up a level and its player gets a message'],
+  ['/dm give · take', 'items or gold, e.g. loot (leave the item empty to pick several)'],
   ['/admin → 📒 Staff log', 'what DMs did, with filters and ↩️ Undo (DMs see their own and their players\')'],
   ['/admin → 📦 Items', 'find, create or edit items: prices, origin, which project unlocks them'],
   ['/admin → 💬 Conversations', 'shop requests to take, and ✉️ letters or telepathy to players, each in a private channel'],

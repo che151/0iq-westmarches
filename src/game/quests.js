@@ -4,7 +4,8 @@ import { GameError } from './errors.js';
 import { addItem } from './inventory.js';
 import { logAction, showQty } from './staff.js';
 import { locationLabel } from './world.js';
-import { listCharacters, requirePlayer } from './players.js';
+import { levelUp, MAX_LEVEL } from './classes.js';
+import { BUILD, listCharacters, requirePlayer } from './players.js';
 import { wallClock, localTimeToDate } from './time.js';
 import { transaction } from '../db/index.js';
 
@@ -292,8 +293,18 @@ export function finishQuest(db, questId, actorId, now = new Date()) {
       AND player_id NOT IN (SELECT player_id FROM quest_signups WHERE quest_id = ? AND attended = 1)`).run(q.id, q.id);
     db.prepare("UPDATE quests SET status = 'closed', ended = 'played', ended_at = ? WHERE id = ?").run(now.toISOString(), q.id);
     logAction(db, actorId, 'quest played', { details: q.title });
-    return { quest: getQuest(db, q.id), loot };
+    // the PC each player came with, unless it's gone, has no level yet or can't go higher
+    const leveled = q.level_up ? attendees(db, q.id).filter((s) => s.character_id && s.level && s.level < MAX_LEVEL)
+      .map((s) => levelUp(db, s.character_id, actorId, q.title)) : [];
+    return { quest: getQuest(db, q.id), loot, leveled };
   });
+}
+
+// Whether everyone who came goes up a level at the end.
+export function setLevelUp(db, questId, on) {
+  const q = requireRunning(db, questId);
+  db.prepare('UPDATE quests SET level_up = ? WHERE id = ?').run(on ? 1 : 0, q.id);
+  return getQuest(db, q.id);
 }
 
 export function cancelQuest(db, questId, actorId, reason = null, now = new Date()) {
@@ -320,9 +331,8 @@ export function dueDayReminders(db, now = new Date()) {
 
 export function signups(db, questId) {
   return db.prepare(`SELECT s.*, p.discord_id, p.name AS player_name, p.left_at, p.banned_at, c.name AS character_name, c.sheet_url,
-      c.level, k.name AS class_name, b.name AS subclass_name
+      c.level, ${BUILD}
     FROM quest_signups s JOIN players p ON p.id = s.player_id LEFT JOIN characters c ON c.id = s.character_id
-    LEFT JOIN classes k ON k.id = c.class_id LEFT JOIN classes b ON b.id = c.subclass_id
     WHERE s.quest_id = ? ORDER BY s.signed_at, s.player_id`).all(Number(questId));
 }
 
