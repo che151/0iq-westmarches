@@ -442,6 +442,12 @@ export const migrations = [
       ALTER TABLE characters DROP COLUMN class_id;
       ALTER TABLE quests ADD COLUMN level_up INTEGER NOT NULL DEFAULT 0;  -- 1: everyone who came goes up a level when it's played`,
   },
+  {
+    version: 19,
+    name: 'only a total level',
+    // the character sheets say how many levels each class has; the bot only needs the total
+    sql: 'ALTER TABLE character_classes DROP COLUMN level;',
+  },
 ];
 
 export function migrate(db) {

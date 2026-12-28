@@ -1,12 +1,13 @@
 // Character classes and subclasses (one table: a subclass has its class as parent), and a PC's level and classes.
-// A PC has a total level and can have several classes, each with some of those levels. The player sets the level
-// once, when they add the PC; after that only DMs change it, and the player picks which class each new level goes in.
+// A PC has one total level and can have several classes; how many levels are in each is on the character sheet.
+// The player sets the level once, when they add the PC; after that only DMs change it.
 import { GameError } from './errors.js';
 import { getCharacter, logAction } from './staff.js';
 import { listCharacters, requirePlayer } from './players.js';
 import { transaction } from '../db/index.js';
 
 export const MAX_LEVEL = 20;
+export const MAX_CLASSES = 5;
 
 export const listClasses = (db, parentId = null) => db.prepare('SELECT * FROM classes WHERE parent_id IS ? ORDER BY name')
   .all(parentId == null ? null : Number(parentId)).map((c) => ({ ...c }));
@@ -44,10 +45,10 @@ export function getMyCharacter(db, discordId, id) {
   return c;
 }
 
-// A PC's classes, the one with most levels first: [{ class_id, name, subclass_id, subclass_name, level }].
+// A PC's classes, in the order they were picked: [{ class_id, name, subclass_id, subclass_name }].
 export const classesOf = (db, id) => db.prepare(`SELECT cc.*, k.name, b.name AS subclass_name FROM character_classes cc
   JOIN classes k ON k.id = cc.class_id LEFT JOIN classes b ON b.id = cc.subclass_id
-  WHERE cc.character_id = ? ORDER BY cc.level DESC, k.name`).all(Number(id)).map((r) => ({ ...r }));
+  WHERE cc.character_id = ? ORDER BY cc.rowid`).all(Number(id)).map((r) => ({ ...r }));
 
 function readLevel(level) {
   const n = Number(String(level).trim() || NaN);
@@ -65,16 +66,19 @@ export function setStartLevel(db, discordId, id, level) {
   return getMyCharacter(db, discordId, id);
 }
 
-// Puts levels that aren't in a class yet in one: a new class for this PC, or one it already has.
-export function addClassLevels(db, discordId, id, classId, levels = 1) {
-  const c = getMyCharacter(db, discordId, id);
-  if (getClass(db, classId).parent_id != null) throw new GameError('That is a subclass.');
-  const n = readLevel(levels);
-  const free = (c.level ?? 0) - c.assigned;
-  if (n > free) throw new GameError(free > 0 ? `**${c.name}** has ${free} level${free === 1 ? '' : 's'} left to put in a class.` : `Every level of **${c.name}** is already in a class.`);
-  db.prepare(`INSERT INTO character_classes (character_id, class_id, level) VALUES (?, ?, ?)
-    ON CONFLICT (character_id, class_id) DO UPDATE SET level = level + excluded.level`).run(c.id, Number(classId), n);
-  return getMyCharacter(db, discordId, id);
+// The PC's classes, all of them at once. The ones it already had keep their subclass.
+export function setClasses(db, discordId, id, classIds) {
+  return transaction(db, () => {
+    const c = getMyCharacter(db, discordId, id);
+    const ids = [...new Set(classIds.map(Number))];
+    if (ids.length > MAX_CLASSES) throw new GameError(`A PC can have at most ${MAX_CLASSES} classes.`);
+    for (const k of classesOf(db, c.id)) if (!ids.includes(k.class_id)) db.prepare('DELETE FROM character_classes WHERE character_id = ? AND class_id = ?').run(c.id, k.class_id);
+    for (const k of ids) {
+      if (getClass(db, k).parent_id != null) throw new GameError('That is a subclass.');
+      db.prepare('INSERT OR IGNORE INTO character_classes (character_id, class_id) VALUES (?, ?)').run(c.id, k);
+    }
+    return getMyCharacter(db, discordId, id);
+  });
 }
 
 export function setSubclass(db, discordId, id, subclassId) {
@@ -85,31 +89,12 @@ export function setSubclass(db, discordId, id, subclassId) {
   return getMyCharacter(db, discordId, id);
 }
 
-// To fix a mistake: every level waits for a class again. The total level stays.
-export function clearClasses(db, discordId, id) {
-  const c = getMyCharacter(db, discordId, id);
-  db.prepare('DELETE FROM character_classes WHERE character_id = ?').run(c.id);
-  return getMyCharacter(db, discordId, id);
-}
-
 // ---- DMs -------------------------------------------------------------------------------
 
-// Sets the total. Going down takes the levels off the class that was added last.
 export function changeLevel(db, id, level) {
-  return transaction(db, () => {
-    const c = getCharacter(db, id);
-    const n = readLevel(level);
-    let over = classesOf(db, c.id).reduce((sum, k) => sum + k.level, 0) - n;
-    for (const k of db.prepare('SELECT rowid, level FROM character_classes WHERE character_id = ? ORDER BY rowid DESC').all(c.id)) {
-      if (over <= 0) break;
-      const off = Math.min(over, k.level);
-      if (off === k.level) db.prepare('DELETE FROM character_classes WHERE rowid = ?').run(k.rowid);
-      else db.prepare('UPDATE character_classes SET level = level - ? WHERE rowid = ?').run(off, k.rowid);
-      over -= off;
-    }
-    db.prepare('UPDATE characters SET level = ? WHERE id = ?').run(n, c.id);
-    return { ...getCharacter(db, c.id), old: c.level };
-  });
+  const c = getCharacter(db, id);
+  db.prepare('UPDATE characters SET level = ? WHERE id = ?').run(readLevel(level), c.id);
+  return { ...getCharacter(db, c.id), old: c.level };
 }
 
 // A DM corrects a PC's level, up or down.
@@ -132,11 +117,5 @@ export function levelUp(db, id, actorId, why = null) {
   });
 }
 
-// "level 5 Wizard (Evoker)", "level 5: Fighter (Champion) 3 / Wizard 2", or null if nothing is set.
-export function buildText(c) {
-  if (!c.level) return null;
-  const free = c.level - (c.assigned ?? 0);
-  if (!c.class_count) return `level ${c.level}`;
-  if (c.class_count === 1 && !free) return `level ${c.level} ${c.build.replace(/ \d+$/, '')}`;
-  return `level ${c.level}: ${c.build}${free ? ` (+${free} to pick)` : ''}`;
-}
+// "level 5 Wizard (Evoker)", "level 5 Fighter / Wizard (Evoker)", or null if nothing is set.
+export const buildText = (c) => [c.level && `level ${c.level}`, c.build].filter(Boolean).join(' ') || null;

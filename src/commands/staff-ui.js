@@ -98,7 +98,7 @@ export function playerCard(db, discordId, { admin = false, clock, notice = null 
 export async function tellLevelUp(client, c, why = null) {
   const user = await client.users.fetch(c.discord_id).catch(() => null);
   const message = { content: `⬆️ **${c.name}** leveled up${why ? ` after **${why}**` : ''}: now **level ${c.level}**! Remember to update the character sheet` +
-    `${c.sheet_url ? `: <${c.sheet_url}>` : ''}, and pick here which class the new level goes in.`,
+    `${c.sheet_url ? `: <${c.sheet_url}>` : ''}.`,
   components: [row(button(cid('character', 'openpc', c.id), `👤 ${c.name}`.slice(0, 80), ButtonStyle.Primary))] };
   return Boolean(await user?.send(message).then(() => true).catch(() => false));
 }
@@ -232,7 +232,7 @@ export async function playerWidget(interaction, { db, config, clock }) {
     case 'pcsetform': {
       const c = setLevel(db, extra, f('level'), me);
       const user = await interaction.client.users.fetch(c.discord_id).catch(() => null);
-      const sent = c.old === c.level || await user?.send(`✏️ A DM set **${c.name}** to **level ${c.level}**${c.old ? ` (it was ${c.old})` : ''}. Check the classes in 👤 PCs, and the character sheet.`)
+      const sent = c.old === c.level || await user?.send(`✏️ A DM set **${c.name}** to **level ${c.level}**${c.old ? ` (it was ${c.old})` : ''}. Remember to update the character sheet.`)
         .then(() => true).catch(() => false);
       return interaction.update(pcView(db, target, extra, admin, `✏️ Now level ${c.level}.${sent ? '' : " I couldn't DM the player, so tell them yourself."}`));
     }

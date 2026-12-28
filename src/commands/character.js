@@ -6,7 +6,7 @@ import {
   addCharacter, listCharacters, removeCharacter, requirePlayer, updateCharacterSheet,
 } from '../game/players.js';
 import {
-  addClassLevels, buildText, classesOf, clearClasses, getMyCharacter, listClasses, MAX_LEVEL, setStartLevel, setSubclass,
+  buildText, classesOf, getMyCharacter, listClasses, MAX_CLASSES, MAX_LEVEL, setClasses, setStartLevel, setSubclass,
 } from '../game/classes.js';
 import { PRIVATE } from './util.js';
 
@@ -81,32 +81,29 @@ export function charactersView(db, discordId, notice = null) {
   );
 }
 
-// One PC: pick the starting level, the class of each level and the subclasses, change the sheet link, or delete it (with a confirmation).
+// One PC: pick the starting level, the classes and the subclasses, change the sheet link, or delete it (with a confirmation).
 function pcView(db, c, notice = null) {
   const select = (action, placeholder, options) => row(new StringSelectMenuBuilder().setCustomId(cid('character', action, c.id))
     .setPlaceholder(placeholder).addOptions(options.slice(0, 25)));
   const pick = (list, current) => list.map((k) => ({ label: k.name.slice(0, 100), value: String(k.id), default: k.id === current }));
   const mine = classesOf(db, c.id);
-  const free = (c.level ?? 0) - c.assigned;
-  const other = listClasses(db).filter((k) => !mine.some((m) => m.class_id === k.id));
+  const classes = listClasses(db).slice(0, 25);
   const build = buildText(c);
   return view(
     card(c.banned_at ? COLORS.red : COLORS.blue,
       text(`## 👤 ${c.name}` + (notice ? `\n${notice}` : '') + '\n' +
-        `${build ? `**${build[0].toUpperCase()}${build.slice(1)}**` : '*Pick their level below.*'}\n` +
-        (free > 0 ? `🆕 **${free} level${free === 1 ? '' : 's'} to put in a class.** Pick a second class to multiclass.\n` : '') +
+        `${build ? `**${build[0].toUpperCase()}${build.slice(1)}**` : '*Pick their level and classes below.*'}\n` +
         (c.level ? '-# Only a DM can change the level.\n' : '') +
         (c.sheet_url ? `Sheet: <${c.sheet_url}>` : 'No sheet link yet.') +
         (c.banned_at ? `\n🚫 **Banned**${c.ban_reason ? `: ${c.ban_reason}` : ''}. Only an admin can delete this PC.` : ''))),
     c.level == null && select('level', 'What level are they?', Array.from({ length: MAX_LEVEL }, (_, i) => ({ label: `Level ${i + 1}`, value: String(i + 1) }))),
-    free > 0 && select('class', free === 1 ? 'Put the new level in…' : 'Put levels in…', [
-      ...mine.map((m) => ({ label: `${m.name} (now ${m.level})`.slice(0, 100), value: String(m.class_id) })),
-      ...other.map((k) => ({ label: k.name.slice(0, 100), value: String(k.id), description: mine.length ? 'A new class: multiclass' : undefined }))]),
-    ...mine.slice(0, 8).map((m) => ({ m, list: listClasses(db, m.class_id) })).filter((x) => x.list.length)
+    classes.length > 0 && row(new StringSelectMenuBuilder().setCustomId(cid('character', 'class', c.id)).setPlaceholder('Class, or several to multiclass…')
+      .setMinValues(0).setMaxValues(Math.min(MAX_CLASSES, classes.length))
+      .addOptions(classes.map((k) => ({ label: k.name.slice(0, 100), value: String(k.id), default: mine.some((m) => m.class_id === k.id) })))),
+    ...mine.map((m) => ({ m, list: listClasses(db, m.class_id) })).filter((x) => x.list.length)
       .map(({ m, list }) => select(`subclass${m.class_id}`, `${m.name} subclass…`, pick(list, m.subclass_id))),
     row(
       button(cid('character', 'sheet', c.id), '🔗 Sheet link', ButtonStyle.Primary),
-      mine.length > 0 && button(cid('character', 'redo', c.id), '🔀 Pick the classes again'),
       button(cid('character', 'del', c.id), '🗑️ Delete', ButtonStyle.Danger, Boolean(c.banned_at)),
       button(cid('character', 'back'), '◀ Back'),
     ),
@@ -145,17 +142,8 @@ export async function handleWidget(interaction, { db }) {
       row(button(cid('character', 'levelyes', id, n), `✅ Yes, level ${n}`, ButtonStyle.Success), button(cid('character', 'pick2', id), '◀ Back'))));
   }
   if (action === 'levelyes') return saved(setStartLevel(db, me, id, extra));
-  if (action === 'class') {
-    const classId = interaction.values[0];
-    const free = pc().level - pc().assigned;
-    if (free <= 1) return saved(addClassLevels(db, me, id, classId));
-    const t = new TextInputBuilder().setCustomId('levels').setLabel(`How many of the ${free} levels?`).setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(2).setValue(String(free));
-    return interaction.showModal(new ModalBuilder().setCustomId(cid('character', 'classform', id, classId)).setTitle('Levels in this class')
-      .addComponents(new ActionRowBuilder().addComponents(t)));
-  }
-  if (action === 'classform') return saved(addClassLevels(db, me, id, extra, interaction.fields.getTextInputValue('levels')));
+  if (action === 'class') return saved(setClasses(db, me, id, interaction.values));
   if (action.startsWith('subclass')) return saved(setSubclass(db, me, id, interaction.values[0]));
-  if (action === 'redo') return interaction.update(pcView(db, clearClasses(db, me, id), 'Put every level in a class again, and pick the subclasses.'));
   if (action === 'back') return interaction.update(charactersView(db, me));
   if (action === 'pick') return interaction.update(pcView(db, getMyCharacter(db, me, interaction.values[0])));
   if (action === 'sheet') {

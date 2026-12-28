@@ -30,13 +30,10 @@ function checkSheetUrl(url) {
   return parsed.toString();
 }
 
-// The classes of the PC `c` in a query: "Fighter (Champion) 3 / Wizard 2", how many, and the levels in them.
-// buildText (classes.js) makes the text people read out of them.
-export const BUILD = `(SELECT group_concat(t, ' / ') FROM (SELECT k.name || ifnull(' (' || b.name || ')', '') || ' ' || cc.level AS t
+// The classes of the PC `c` in a query, as people read them: "Fighter (Champion) / Wizard".
+export const BUILD = `(SELECT group_concat(t, ' / ') FROM (SELECT k.name || ifnull(' (' || b.name || ')', '') AS t
     FROM character_classes cc JOIN classes k ON k.id = cc.class_id LEFT JOIN classes b ON b.id = cc.subclass_id
-    WHERE cc.character_id = c.id ORDER BY cc.level DESC, k.name)) AS build,
-  (SELECT count(*) FROM character_classes cc WHERE cc.character_id = c.id) AS class_count,
-  (SELECT ifnull(sum(cc.level), 0) FROM character_classes cc WHERE cc.character_id = c.id) AS assigned`;
+    WHERE cc.character_id = c.id ORDER BY cc.rowid)) AS build`;
 
 export function listCharacters(db, playerId) {
   return db.prepare(`SELECT c.*, ${BUILD} FROM characters c

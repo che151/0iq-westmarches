@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { context, freshDb, press } from './helpers.js';
 import { addCharacter, listCharacters, registerPlayer } from '../src/game/players.js';
-import { addClassLevels, buildText, clearClasses, deleteClass, levelUp, listClasses, setLevel, setStartLevel } from '../src/game/classes.js';
+import { buildText, levelUp, listClasses, setClasses, setLevel, setStartLevel } from '../src/game/classes.js';
 import { createDraft, finishQuest, getQuest, markPosted, setAttendance, setLevelUp, signUp, updateQuest } from '../src/game/quests.js';
 import { recentLog, undoEntry } from '../src/game/staff.js';
 import * as character from '../src/commands/character.js';
@@ -22,25 +22,21 @@ function setup(t) {
   return { db, pcs, cls, build, ctx: context(db) };
 }
 
-test('several classes, new levels go where the player says, and a DM can correct the level', (t) => {
+test('several classes and one total level, which DMs raise or correct', (t) => {
   const { db, pcs, cls, build } = setup(t);
   setStartLevel(db, '1', pcs[1], 5);
-  addClassLevels(db, '1', pcs[1], cls('Fighter'), 3);
-  assert.equal(build('1'), 'level 5: Fighter 3 (+2 to pick)');
-  assert.throws(() => addClassLevels(db, '1', pcs[1], cls('Wizard'), 3), /2 levels left/);
-  addClassLevels(db, '1', pcs[1], cls('Wizard'), 2);
-  assert.equal(build('1'), 'level 5: Fighter 3 / Wizard 2');
+  setClasses(db, '1', pcs[1], [cls('Fighter')]);
+  setClasses(db, '1', pcs[1], [cls('Fighter'), cls('Wizard')]);
+  assert.equal(build('1'), 'level 5 Fighter / Wizard');
+  assert.throws(() => setClasses(db, '1', pcs[1], listClasses(db).slice(0, 6).map((c) => c.id)), /at most 5/);
+  assert.equal(build('1'), 'level 5 Fighter / Wizard');
   levelUp(db, pcs[1], 'dm');
-  assert.equal(build('1'), 'level 6: Fighter 3 / Wizard 2 (+1 to pick)');
-  addClassLevels(db, '1', pcs[1], cls('Wizard'));
-  assert.equal(build('1'), 'level 6: Fighter 3 / Wizard 3');
-  // undoing it takes the level off the class added last
+  assert.equal(build('1'), 'level 6 Fighter / Wizard');
   undoEntry(db, recentLog(db, {}).rows.find((e) => e.action === 'level up').id, { actorId: 'dm' });
-  assert.equal(build('1'), 'level 5: Fighter 3 / Wizard 2');
+  setClasses(db, '1', pcs[1], [cls('Wizard')]);
+  assert.equal(build('1'), 'level 5 Wizard');
   setLevel(db, pcs[1], 2, 'dm');
-  assert.equal(build('1'), 'level 2 Fighter');
-  assert.throws(() => deleteClass(db, cls('Fighter')), /subclasses/);
-  clearClasses(db, '1', pcs[1]);
+  setClasses(db, '1', pcs[1], []);
   assert.equal(build('1'), 'level 2');
   assert.throws(() => levelUp(db, pcs[2], 'dm'), /no level yet/);
   setLevel(db, pcs[2], 20, 'dm');
@@ -55,9 +51,9 @@ test('the screens: the starting level once, and level up from the DM card with a
   assert.match(v.text, /Is Elra level 3\?/);
   assert.equal(build('1'), null);
   v = await press(character, ctx, `character:levelyes:${pcs[1]}:3`, me);
-  assert.match(v.text, /3 levels to put in a class/);
+  assert.match(v.text, /Level 3\*\*/);
   await assert.rejects(press(character, ctx, `character:levelyes:${pcs[1]}:9`, me), /Only a DM/);
-  await press(character, ctx, `character:classform:${pcs[1]}:${cls('Bard')}`, { ...me, fields: { levels: '3' } });
+  await press(character, ctx, `character:class:${pcs[1]}`, { ...me, values: [String(cls('Bard'))] });
   const staff = { user: 'x', role: 'DM' };
   await assert.rejects(press(dm, ctx, `dm:pcup:1:${pcs[1]}`, me), /Only DMs/);
   v = await press(dm, ctx, 'dm:pc:1', { ...staff, values: [String(pcs[1])] });
@@ -69,7 +65,7 @@ test('the screens: the starting level once, and level up from the DM card with a
   assert.deepEqual(v.sent[0][0], '1');
   assert.match(v.sent[0][1], /\*\*Elra\*\* leveled up: now \*\*level 4\*\*! Remember to update the character sheet/);
   v = await press(character, ctx, `character:openpc:${pcs[1]}`, me);
-  assert.match(v.text, /1 level to put in a class/);
+  assert.match(v.text, /Level 4 Bard/);
   v = await press(dm, ctx, `dm:pcsetform:1:${pcs[1]}`, { ...staff, fields: { level: '7' } });
   assert.match(v.sent[0][1], /level 7\*\* \(it was 4\)/);
   v = await press(dm, ctx, 'dm:pc:1', { ...staff, role: 'Admin', values: [String(pcs[1])] });
