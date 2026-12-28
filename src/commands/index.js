@@ -15,7 +15,9 @@ import * as quest from './quest.js';
 import * as recipes from './recipes.js';
 import * as register from './register.js';
 import * as settings from './settings.js';
+import * as shop from './shop.js';
 import * as status from './status.js';
+import * as trade from './trade.js';
 import * as voteCancel from './vote-cancel.js';
 
-export const commands = [help, ping, register, character, inventory, gather, recipes, craft, status, contribute, hub, projects, propose, voteCancel, quest, dm, admin, settings];
+export const commands = [help, ping, register, character, inventory, gather, recipes, craft, status, contribute, shop, trade, hub, projects, propose, voteCancel, quest, dm, admin, settings];

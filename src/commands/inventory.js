@@ -55,7 +55,7 @@ export function inventoryView(db, discordId, { page = 0, query = '' } = {}) {
       button(cid('inventory', 'search'), '🔍 Search', ButtonStyle.Primary),
       query && button(cid('inventory', 'clear'), '✖ Clear'),
     ),
-    row(button(cid('craft', 'open'), '🔨 Craft', ButtonStyle.Success), open('recipes')),
+    row(button(cid('craft', 'open'), '🔨 Craft', ButtonStyle.Success), open('recipes'), open('shop'), open('trade')),
   );
 }
 

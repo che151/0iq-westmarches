@@ -210,6 +210,68 @@ export const migrations = [
         at      TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
       );`,
   },
+  {
+    version: 13,
+    name: 'shops and prices',
+    // Prices, shops and what they stock are filled in from db/data/ (see src/db/catalog.js).
+    sql: `
+      ALTER TABLE items ADD COLUMN buy_price INTEGER CHECK (buy_price > 0);    -- copper a player pays a shop for one; NULL = never for sale
+      ALTER TABLE items ADD COLUMN sell_price INTEGER CHECK (sell_price > 0);  -- copper a shop pays for one; NULL = shops don't want it
+      CREATE TABLE shops (
+        id          INTEGER PRIMARY KEY,
+        name        TEXT NOT NULL UNIQUE,
+        description TEXT,
+        unlocked_by INTEGER REFERENCES hub_projects(id)
+      );
+      CREATE TABLE shop_items (             -- what each shop has for sale (unlimited stock)
+        shop_id INTEGER NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
+        item_id INTEGER NOT NULL REFERENCES items(id),
+        PRIMARY KEY (shop_id, item_id)
+      );
+      CREATE TABLE price_changes (          -- "Drakmora herbs +20%": on top of the item prices while it lasts
+        id         INTEGER PRIMARY KEY,
+        reason     TEXT,                    -- shown to players
+        side       TEXT NOT NULL CHECK (side IN ('buy','sell','both')),
+        percent    INTEGER NOT NULL,        -- +20, -10
+        category   TEXT,                    -- only this item type; NULL = every type
+        origin_id  INTEGER REFERENCES world_locations(id),  -- only items from there (or inside it); NULL = anywhere
+        ends_at    TEXT,                    -- ISO; NULL = until a DM removes it
+        created_by TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE TABLE shop_sales (             -- who traded what with the shops
+        id        INTEGER PRIMARY KEY,
+        at        TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        player_id INTEGER NOT NULL REFERENCES players(id),
+        side      TEXT NOT NULL CHECK (side IN ('buy','sell')),
+        shop_id   INTEGER REFERENCES shops(id) ON DELETE SET NULL,
+        item_id   INTEGER NOT NULL REFERENCES items(id),
+        qty       INTEGER NOT NULL CHECK (qty > 0),
+        total     INTEGER NOT NULL          -- copper
+      );`,
+  },
+  {
+    version: 14,
+    name: 'trades between players',
+    sql: `
+      CREATE TABLE trades (
+        id         INTEGER PRIMARY KEY,
+        from_id    INTEGER NOT NULL REFERENCES players(id),
+        to_id      INTEGER NOT NULL REFERENCES players(id),
+        status     TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','accepted','declined','cancelled','expired')),
+        note       TEXT,
+        created_at TEXT NOT NULL,           -- ISO
+        ended_at   TEXT                     -- ISO
+      );
+      CREATE TABLE trade_items (            -- nothing moves until the other player accepts
+        trade_id INTEGER NOT NULL REFERENCES trades(id) ON DELETE CASCADE,
+        side     TEXT NOT NULL CHECK (side IN ('give','want')),  -- seen by whoever made the offer
+        item_id  INTEGER NOT NULL REFERENCES items(id),
+        qty      INTEGER NOT NULL CHECK (qty > 0),
+        PRIMARY KEY (trade_id, side, item_id)
+      );
+      CREATE INDEX trades_open ON trades(status, to_id);`,
+  },
 ];
 
 export function migrate(db) {

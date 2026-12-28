@@ -372,7 +372,7 @@ export function removeProject(db, name) {
     if (p.status !== 'available') {
       throw new GameError(`Only available projects can be removed. Use \`/dm project cancel\` first.`);
     }
-    const waiting = ['items', 'recipes', 'areas', 'hub_projects'].flatMap((t) =>
+    const waiting = ['items', 'recipes', 'areas', 'shops', 'hub_projects'].flatMap((t) =>
       db.prepare(`SELECT name FROM ${t} WHERE unlocked_by = ? ORDER BY name`).all(p.id).map((r) => r.name));
     if (waiting.length) {
       throw new GameError(`**${p.name}** unlocks ${waiting.slice(0, 5).join(', ')}${waiting.length > 5 ? ` and ${waiting.length - 5} more` : ''}. ` +

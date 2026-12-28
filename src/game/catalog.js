@@ -79,7 +79,7 @@ export function setItemOrigin(db, id, locationId) {
 
 // Which project unlocks it: an item, a recipe, a gathering place or a project.
 export function setUnlockedBy(db, table, id, projectId) {
-  if (!['items', 'recipes', 'areas', 'hub_projects'].includes(table)) throw new Error(`No unlocks on ${table}`);
+  if (!['items', 'recipes', 'areas', 'shops', 'hub_projects'].includes(table)) throw new Error(`No unlocks on ${table}`);
   if (projectId != null) {
     if (table === 'hub_projects' && Number(projectId) === Number(id)) throw new GameError('A project can\'t unlock itself.');
     if (!db.prepare('SELECT 1 FROM hub_projects WHERE id = ?').get(Number(projectId))) throw new GameError('That project no longer exists.');

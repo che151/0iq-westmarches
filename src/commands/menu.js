@@ -63,12 +63,15 @@ export function menuView({ admin = false, panel = false } = {}) {
         button(m('log'), '📒 Staff log'),
       ),
       text('**🏛️ Hub projects**'),
-      row(Object.entries(DECISIONS).map(([k, d]) => button(m('proj', k), d.label))),
-      text('**📦 Catalog and world**'),
       row(
         button(m('projnew'), '➕ New project', ButtonStyle.Success),
-        button(m('projedit'), '✏️ Edit project'),
+        button(m('projedit'), '✏️ Edit'),
+        Object.entries(DECISIONS).map(([k, d]) => button(m('proj', k), d.label)),
+      ),
+      text('**📦 Catalog and world**'),
+      row(
         button(cid('admin', 'it', 'home'), '📦 Items'),
+        button(cid('admin', 's', 'home'), '🏪 Shops'),
         button(cid('admin', 'g', 'home'), '🌿 Gathering'),
         button(cid('admin', 'w', 'home'), '🗺️ World'),
       ),

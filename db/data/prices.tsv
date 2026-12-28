@@ -1,0 +1,309 @@
+item	buy	sell
+Log	3 gp	1 gp 2 sp
+Animal Hide	3 gp	1 gp 2 sp
+Drake Hide	10 gp	4 gp
+Greenleaf	3 gp	1 gp 2 sp
+Redroot	3 gp	1 gp 2 sp
+Bittermint	3 gp	1 gp 2 sp
+Sungrass	3 gp	1 gp 2 sp
+Blue Sage	3 gp	1 gp 2 sp
+Wild Garlic	3 gp	1 gp 2 sp
+Silver Thyme	3 gp	1 gp 2 sp
+Emberleaf	3 gp	1 gp 2 sp
+Sweetroot	3 gp	1 gp 2 sp
+Moonmint	3 gp	1 gp 2 sp
+Ironweed	3 gp	1 gp 2 sp
+Bloodberries	3 gp	1 gp 2 sp
+Honeycaps	3 gp	1 gp 2 sp
+Stone Moss	3 gp	1 gp 2 sp
+Glow Moss	3 gp	1 gp 2 sp
+Thornberries	3 gp	1 gp 2 sp
+Blackroot	3 gp	1 gp 2 sp
+Feathergrass	3 gp	1 gp 2 sp
+Fire Peppers	3 gp	1 gp 2 sp
+Rainleaf	3 gp	1 gp 2 sp
+Ghostcap Mushroom	3 gp	1 gp 2 sp
+Wild Honey	3 gp	1 gp 2 sp
+Pine Resin	3 gp	1 gp 2 sp
+River Reeds	3 gp	1 gp 2 sp
+Chalkstone	3 gp	1 gp 2 sp
+Flint	3 gp	1 gp 2 sp
+Clay Deposit	3 gp	1 gp 2 sp
+Saltroot	3 gp	1 gp 2 sp
+Dragon Grass	3 gp	1 gp 2 sp
+Kobold Turnip	3 gp	1 gp 2 sp
+Copperleaf	10 gp	4 gp
+Frostmint	10 gp	4 gp
+Flame Blossom	10 gp	4 gp
+Stormgrass	10 gp	4 gp
+Dragon's Tongue	10 gp	4 gp
+Scale Moss	10 gp	4 gp
+Wyrmroot	10 gp	4 gp
+Nightshade Rose	10 gp	4 gp
+Golden Clover	10 gp	4 gp
+Whisperweed	10 gp	4 gp
+Dreamcap	10 gp	4 gp
+Spider Lily	10 gp	4 gp
+Ironroot	10 gp	4 gp
+Bluebell Fungus	10 gp	4 gp
+Ash Rose	10 gp	4 gp
+Marsh Lotus	10 gp	4 gp
+Wyvern Fern	10 gp	4 gp
+Drakeberry	10 gp	4 gp
+Stonebloom	10 gp	4 gp
+Moonflower	10 gp	4 gp
+Sun Orchid	10 gp	4 gp
+Bloodvine	10 gp	4 gp
+Mist Mushroom	10 gp	4 gp
+Sparkberries	10 gp	4 gp
+Crystal Moss	10 gp	4 gp
+Deepwater Kelp	10 gp	4 gp
+Giant Snail Slime	10 gp	4 gp
+Shed Drake Scale	10 gp	4 gp
+Giant Spider Silk	10 gp	4 gp
+Wyvern Feather	10 gp	4 gp
+Fire Beetle Shell	10 gp	4 gp
+Giant Lizard Hide	10 gp	4 gp
+Basilisk Shed Scale	35 gp	14 gp
+Petrified Wood	10 gp	4 gp
+Ancient Amber	10 gp	4 gp
+Black Salt	10 gp	4 gp
+Red Crystal Shard	10 gp	4 gp
+Blue Crystal Shard	10 gp	4 gp
+Green Crystal Shard	10 gp	4 gp
+White Crystal Shard	10 gp	4 gp
+Dragonblood Orchid	35 gp	14 gp
+Wyrmheart Mushroom	35 gp	14 gp
+Phoenix Fern	35 gp	14 gp
+Ghost Orchid	35 gp	14 gp
+Starflower	35 gp	14 gp
+Dragonfire Pepper	35 gp	14 gp
+Iceblood Berry	35 gp	14 gp
+Thunder Lotus	35 gp	14 gp
+Stoneskin Root	35 gp	14 gp
+Spirit Moss	35 gp	14 gp
+Mana Bloom	35 gp	14 gp
+Heartwood Branch	35 gp	14 gp
+Ancient Drake Scale	35 gp	14 gp
+Wyvern Venom Sac	35 gp	14 gp
+Giant Scorpion Carapace	35 gp	14 gp
+Dragonbone Fragment	35 gp	14 gp
+Elemental Crystal	35 gp	14 gp
+Moonstone Deposit	35 gp	14 gp
+Star-Iron Fragment	35 gp	14 gp
+Fossilized Dragon Scale	35 gp	14 gp
+Dragontear Flower	125 gp	50 gp
+Crimson Wyrmroot	125 gp	50 gp
+Living Crystal	125 gp	50 gp
+Ancient Dragon Resin	125 gp	50 gp
+Worldroot Fragment	125 gp	50 gp
+Dragon Pearl	125 gp	50 gp
+Prismatic Scale	125 gp	50 gp
+Dragonheart Seed	125 gp	50 gp
+Ancient Dragonblood	500 gp	200 gp
+Coal	3 gp	1 gp 2 sp
+Limestone	3 gp	1 gp 2 sp
+Sandstone	3 gp	1 gp 2 sp
+Granite	3 gp	1 gp 2 sp
+Slate	3 gp	1 gp 2 sp
+Quartz	3 gp	1 gp 2 sp
+Iron Ore	3 gp	1 gp 2 sp
+Copper Ore	3 gp	1 gp 2 sp
+Tin Ore	3 gp	1 gp 2 sp
+Lead Ore	3 gp	1 gp 2 sp
+Zinc Ore	3 gp	1 gp 2 sp
+Sulfur	3 gp	1 gp 2 sp
+Rock Salt	3 gp	1 gp 2 sp
+Chalk	3 gp	1 gp 2 sp
+Marble	3 gp	1 gp 2 sp
+Obsidian	3 gp	1 gp 2 sp
+Red Quartz	3 gp	1 gp 2 sp
+Smoky Quartz	3 gp	1 gp 2 sp
+Amethyst	10 gp	4 gp
+Citrine	10 gp	4 gp
+Garnet	10 gp	4 gp
+Jade	10 gp	4 gp
+Agate	10 gp	4 gp
+Jasper	10 gp	4 gp
+Onyx	10 gp	4 gp
+Moonstone	10 gp	4 gp
+Bloodstone	10 gp	4 gp
+Amber Pocket	10 gp	4 gp
+Silver Ore	10 gp	4 gp
+Electrum Ore	10 gp	4 gp
+Cobalt Ore	10 gp	4 gp
+Nickel Ore	10 gp	4 gp
+Deep Iron Ore	10 gp	4 gp
+Black Iron Ore	10 gp	4 gp
+Red Iron Ore	10 gp	4 gp
+Dragonstone	10 gp	4 gp
+Fire Opal	10 gp	4 gp
+Aquamarine	10 gp	4 gp
+Peridot	10 gp	4 gp
+Black Pearl	10 gp	4 gp
+Crystal Geode	10 gp	4 gp
+Pyrite	10 gp	4 gp
+Ancient Bronze	10 gp	4 gp
+Dwarven Steel Scrap	10 gp	4 gp
+Dragonbone Fossil	10 gp	4 gp
+Petrified Dragon Eggshell	10 gp	4 gp
+Glowing Crystal	10 gp	4 gp
+Mana Crystal Fragment	10 gp	4 gp
+Gold Ore	35 gp	14 gp
+Platinum Ore	35 gp	14 gp
+Sapphire	35 gp	14 gp
+Ruby	35 gp	14 gp
+Emerald	35 gp	14 gp
+Large Amethyst	35 gp	14 gp
+Large Fire Opal	35 gp	14 gp
+Star Sapphire	35 gp	14 gp
+Black Sapphire	35 gp	14 gp
+Dragon Opal	35 gp	14 gp
+Mithral Ore	35 gp	14 gp
+Adamantine Ore	35 gp	14 gp
+Cold Iron	35 gp	14 gp
+Volcanic Steel Ore	35 gp	14 gp
+Frostsilver Ore	35 gp	14 gp
+Stormsilver Ore	35 gp	14 gp
+Blood Iron	35 gp	14 gp
+Ghoststeel Ore	35 gp	14 gp
+Deep Crystal	35 gp	14 gp
+Runestone	35 gp	14 gp
+Diamond	35 gp	14 gp
+Black Diamond	35 gp	14 gp
+Blue Diamond	35 gp	14 gp
+Red Diamond	35 gp	14 gp
+Dragon Diamond	35 gp	14 gp
+Elemental Fire Crystal	35 gp	14 gp
+Elemental Frost Crystal	35 gp	14 gp
+Elemental Storm Crystal	35 gp	14 gp
+Elemental Earth Crystal	35 gp	14 gp
+Elemental Acid Crystal	35 gp	14 gp
+Pure Mana Crystal	125 gp	50 gp
+Celestial Silver	125 gp	50 gp
+Shadow Ore	125 gp	50 gp
+Void Crystal	125 gp	50 gp
+Dragonsteel Ore	125 gp	50 gp
+Wyrmsilver	125 gp	50 gp
+Heartstone	125 gp	50 gp
+Living Metal	125 gp	50 gp
+Ancient Mithral Vein	125 gp	50 gp
+Ancient Adamantine Vein	125 gp	50 gp
+Prismatic Diamond	125 gp	50 gp
+Dragonheart Crystal	125 gp	50 gp
+Star-Iron	125 gp	50 gp
+Soul Crystal	125 gp	50 gp
+Worldstone	125 gp	50 gp
+Primordial Ore	125 gp	50 gp
+Ancient Dragonsteel	500 gp	200 gp
+Astral Diamond	500 gp	200 gp
+Dragon King's Gem	500 gp	200 gp
+Stone Block	5 gp	2 gp
+Brick	5 gp	2 gp
+Rope	8 gp 5 sp	3 gp 4 sp
+Bundle of Arrows	6 gp 9 sp	2 gp 8 sp
+Bundle of Torches	7 gp	2 gp 8 sp
+Travel Rations	4 gp	1 gp 6 sp
+Healer's Kit	35 gp	14 gp
+Shield	30 gp	12 gp
+Longbow	62 gp	25 gp
+Heartwood Bow	121 gp	48 gp
+Martial Weapon	78 gp	31 gp
+Metal Armor	192 gp	77 gp
+Obsidian Dagger	18 gp	7 gp 2 sp
+Silver Necklace	62 gp	25 gp
+Gold Ring	112 gp	45 gp
+Cold Iron Ingot	59 gp	24 gp
+Star-Iron Ingot	290 gp	116 gp
++1 Weapon	502 gp	201 gp
++2 Weapon	2339 gp	936 gp
++1 Armor	628 gp	251 gp
++2 Armor	3951 gp	1580 gp
+Worldroot Staff	695 gp	278 gp
+Potion of Healing	50 gp	6 gp 8 sp
+Potion of Greater Healing	150 gp	29 gp
+Potion of Superior Healing	450 gp	99 gp
+Potion of Supreme Healing	1350 gp	250 gp
+Potion of Climbing	10 gp	4 gp
+Potion of Fire Resistance	39 gp	16 gp
+Potion of Cold Resistance	39 gp	16 gp
+Potion of Lightning Resistance	36 gp	14 gp
+Antitoxin	17 gp	6 gp 8 sp
+Alchemist's Fire	8 gp 5 sp	3 gp 4 sp
+Acid Vial	8 gp	3 gp 2 sp
+Basic Poison	21 gp	8 gp 4 sp
+Wyvern Poison	97 gp	39 gp
+Sleeping Draught	39 gp	16 gp
+Dragonblood Elixir	1525 gp	610 gp
+Copper Ingot	8 gp 8 sp	3 gp 5 sp
+Tin Ingot	14 gp	5 gp 6 sp
+Iron Ingot	8 gp 8 sp	3 gp 5 sp
+Lead Ingot	14 gp	5 gp 6 sp
+Zinc Ingot	14 gp	5 gp 6 sp
+Silver Ingot	28 gp	11 gp
+Gold Ingot	78 gp	31 gp
+Cobalt Ingot	28 gp	11 gp
+Nickel Ingot	28 gp	11 gp
+Electrum Ingot	28 gp	11 gp
+Deep Iron Ingot	36 gp	14 gp
+Black Iron Ingot	36 gp	14 gp
+Red Iron Ingot	36 gp	14 gp
+Mithral Ingot	129 gp	52 gp
+Adamantine Ingot	137 gp	55 gp
+Frostsilver Ingot	129 gp	52 gp
+Stormsilver Ingot	129 gp	52 gp
+Ghoststeel Ingot	129 gp	52 gp
+Dragonsteel Ingot	540 gp	216 gp
+Ancient Dragonsteel Ingot	2056 gp	822 gp
+Bronze Ingot	20 gp	8 gp
+Brass Ingot	20 gp	8 gp
+Steel Ingot	18 gp	7 gp 2 sp
+Hardened Steel Ingot	42 gp	17 gp
+Silvered Steel Ingot	40 gp	16 gp
+Wooden Plank	2 gp 8 sp	1 gp 1 sp
+Heartwood Plank	26 gp	10 gp
+Leather	9 gp	3 gp 6 sp
+Reinforced Leather	21 gp	8 gp 4 sp
+Drake Leather	39 gp	16 gp
+Spider Silk Thread	28 gp	11 gp
+Strong Cloth	21 gp	8 gp 4 sp
+Prepared Drake Scale Plate	38 gp	15 gp
+Ancient Scale Plate	86 gp	34 gp
+Prepared Dragonbone	86 gp	34 gp
+Basilisk Scale Plate	121 gp	48 gp
+Carapace Plate	78 gp	31 gp
+Cut Quartz	11 gp	4 gp 4 sp
+Cut Amethyst	18 gp	7 gp 2 sp
+Cut Garnet	18 gp	7 gp 2 sp
+Cut Jade	18 gp	7 gp 2 sp
+Cut Onyx	18 gp	7 gp 2 sp
+Cut Moonstone	18 gp	7 gp 2 sp
+Cut Fire Opal	18 gp	7 gp 2 sp
+Cut Aquamarine	18 gp	7 gp 2 sp
+Cut Ruby	51 gp	20 gp
+Cut Sapphire	51 gp	20 gp
+Cut Emerald	51 gp	20 gp
+Cut Star Sapphire	51 gp	20 gp
+Cut Diamond	59 gp	24 gp
+Cut Black Diamond	59 gp	24 gp
+Cut Dragon Diamond	59 gp	24 gp
+Cut Prismatic Diamond	157 gp	63 gp
+Cut Astral Diamond	540 gp	216 gp
+Cut Dragonstone	26 gp	10 gp
+Refined Fire Crystal	86 gp	34 gp
+Refined Frost Crystal	86 gp	34 gp
+Refined Storm Crystal	86 gp	34 gp
+Refined Earth Crystal	51 gp	20 gp
+Refined Acid Crystal	51 gp	20 gp
+Refined Mana Crystal	54 gp	22 gp
+Pure Mana Core	273 gp	109 gp
+Weapon Blade	52 gp	21 gp
+Reinforced Weapon Blade	168 gp	67 gp
+Armor Plate	71 gp	28 gp
+Reinforced Armor Plate	126 gp	50 gp
+Weapon Handle	9 gp 9 sp	4 gp
+Bow Frame	42 gp	17 gp
+Magical Weapon Core	117 gp	47 gp
+Magical Armor Core	152 gp	61 gp
+Draconic Weapon Core	198 gp	79 gp
+Draconic Armor Core	248 gp	99 gp
