@@ -1,0 +1,142 @@
+area	from	to	item	min	max
+Mine level 1	1	10	Copper Ore	1	3
+Mine level 1	11	20	Iron Ore	1	3
+Mine level 1	21	29	Granite	2	4
+Mine level 1	30	38	Coal	2	4
+Mine level 1	39	46	Limestone	2	4
+Mine level 1	47	53	Tin Ore	1	3
+Mine level 1	54	59	Slate	1	3
+Mine level 1	60	64	Sandstone	2	4
+Mine level 1	65	68	Clay Deposit	2	4
+Mine level 1	69	72	Zinc Ore	1	3
+Mine level 1	73	76	Lead Ore	1	3
+Mine level 1	77	80	Quartz	1	2
+Mine level 1	81	84	Silver Ore	1	2
+Mine level 1	85	88	Nickel Ore	1	2
+Mine level 1	89	91	Amethyst	1	1
+Mine level 1	92	94	Garnet	1	1
+Mine level 1	95	97	Jade	1	1
+Mine level 1	98	99	Gold Ore	1	1
+Mine level 1	100	100	???		
+Mine level 2: Deep Veins	1	10	Iron Ore	2	4
+Mine level 2: Deep Veins	11	20	Coal	2	5
+Mine level 2: Deep Veins	21	28	Marble	2	4
+Mine level 2: Deep Veins	29	34	Granite	3	5
+Mine level 2: Deep Veins	35	40	Obsidian	1	3
+Mine level 2: Deep Veins	41	45	Sulfur	1	3
+Mine level 2: Deep Veins	46	52	Silver Ore	1	3
+Mine level 2: Deep Veins	53	56	Nickel Ore	1	3
+Mine level 2: Deep Veins	57	61	Cobalt Ore	1	2
+Mine level 2: Deep Veins	62	66	Deep Iron Ore	1	2
+Mine level 2: Deep Veins	67	70	Black Iron Ore	1	2
+Mine level 2: Deep Veins	71	74	Red Iron Ore	1	2
+Mine level 2: Deep Veins	75	78	Mana Crystal Fragment	1	2
+Mine level 2: Deep Veins	79	81	Moonstone	1	1
+Mine level 2: Deep Veins	82	83	Onyx	1	1
+Mine level 2: Deep Veins	84	85	Fire Opal	1	1
+Mine level 2: Deep Veins	86	87	Aquamarine	1	1
+Mine level 2: Deep Veins	88	90	Gold Ore	1	2
+Mine level 2: Deep Veins	91	92	Mithral Ore	1	1
+Mine level 2: Deep Veins	93	93	Ruby	1	1
+Mine level 2: Deep Veins	94	94	Sapphire	1	1
+Mine level 2: Deep Veins	95	95	Emerald	1	1
+Mine level 2: Deep Veins	96	96	Elemental Fire Crystal	1	1
+Mine level 2: Deep Veins	97	97	Elemental Frost Crystal	1	1
+Mine level 2: Deep Veins	98	98	Cold Iron	1	1
+Mine level 2: Deep Veins	99	99	Pure Mana Crystal	1	1
+Mine level 2: Deep Veins	100	100	???		
+Mine level 3: Wyrmdeep	1	8	Coal	3	6
+Mine level 3: Wyrmdeep	9	14	Obsidian	2	4
+Mine level 3: Wyrmdeep	15	20	Marble	3	5
+Mine level 3: Wyrmdeep	21	28	Deep Iron Ore	1	3
+Mine level 3: Wyrmdeep	29	36	Mana Crystal Fragment	1	3
+Mine level 3: Wyrmdeep	37	42	Black Iron Ore	1	3
+Mine level 3: Wyrmdeep	43	48	Red Iron Ore	1	3
+Mine level 3: Wyrmdeep	49	53	Electrum Ore	1	3
+Mine level 3: Wyrmdeep	54	58	Dragonstone	1	2
+Mine level 3: Wyrmdeep	59	63	Mithral Ore	1	2
+Mine level 3: Wyrmdeep	64	67	Adamantine Ore	1	2
+Mine level 3: Wyrmdeep	68	71	Gold Ore	1	3
+Mine level 3: Wyrmdeep	72	74	Frostsilver Ore	1	2
+Mine level 3: Wyrmdeep	75	77	Stormsilver Ore	1	2
+Mine level 3: Wyrmdeep	78	79	Ghoststeel Ore	1	2
+Mine level 3: Wyrmdeep	80	81	Elemental Fire Crystal	1	1
+Mine level 3: Wyrmdeep	82	83	Elemental Frost Crystal	1	1
+Mine level 3: Wyrmdeep	84	85	Elemental Storm Crystal	1	1
+Mine level 3: Wyrmdeep	86	87	Diamond	1	1
+Mine level 3: Wyrmdeep	88	88	Elemental Earth Crystal	1	1
+Mine level 3: Wyrmdeep	89	89	Elemental Acid Crystal	1	1
+Mine level 3: Wyrmdeep	90	90	Black Diamond	1	1
+Mine level 3: Wyrmdeep	91	91	Star Sapphire	1	1
+Mine level 3: Wyrmdeep	92	94	Dragonsteel Ore	1	1
+Mine level 3: Wyrmdeep	95	96	Pure Mana Crystal	1	1
+Mine level 3: Wyrmdeep	97	97	Prismatic Diamond	1	1
+Mine level 3: Wyrmdeep	98	98	Star-Iron	1	1
+Mine level 3: Wyrmdeep	99	99	Ancient Dragonsteel	1	1
+Mine level 3: Wyrmdeep	100	100	???		
+Green Coast	1	14	Log	1	3
+Green Coast	15	24	Animal Hide	1	3
+Green Coast	25	33	Greenleaf	1	3
+Green Coast	34	40	Redroot	1	3
+Green Coast	41	46	Bittermint	1	3
+Green Coast	47	52	Pine Resin	1	2
+Green Coast	53	58	Ironweed	1	3
+Green Coast	59	63	Honeycaps	1	3
+Green Coast	64	68	Sungrass	1	3
+Green Coast	69	72	River Reeds	2	4
+Green Coast	73	76	Saltroot	1	3
+Green Coast	77	80	Flint	1	3
+Green Coast	81	85	Giant Spider Silk	1	2
+Green Coast	86	88	Copperleaf	1	1
+Green Coast	89	91	Golden Clover	1	1
+Green Coast	92	94	Moonflower	1	1
+Green Coast	95	97	Giant Lizard Hide	1	1
+Green Coast	98	98	Heartwood Branch	1	1
+Green Coast	99	99	Spirit Moss	1	1
+Green Coast	100	100	???		
+Mistwood	1	10	Log	2	4
+Mistwood	11	18	Animal Hide	1	4
+Mistwood	19	25	Greenleaf	2	4
+Mistwood	26	31	Blackroot	1	3
+Mistwood	32	36	Ghostcap Mushroom	1	3
+Mistwood	37	41	Pine Resin	1	3
+Mistwood	42	45	Fire Peppers	1	3
+Mistwood	46	51	Giant Spider Silk	1	3
+Mistwood	52	56	Golden Clover	1	2
+Mistwood	57	61	Flame Blossom	1	2
+Mistwood	62	66	Frostmint	1	2
+Mistwood	67	71	Drake Hide	1	2
+Mistwood	72	75	Nightshade Rose	1	2
+Mistwood	76	79	Bloodvine	1	2
+Mistwood	80	83	Dreamcap	1	2
+Mistwood	84	87	Shed Drake Scale	1	2
+Mistwood	88	90	Heartwood Branch	1	1
+Mistwood	91	92	Mana Bloom	1	1
+Mistwood	93	94	Wyvern Venom Sac	1	1
+Mistwood	95	96	Spirit Moss	1	1
+Mistwood	97	98	Phoenix Fern	1	1
+Mistwood	99	99	Crimson Wyrmroot	1	1
+Mistwood	100	100	???		
+Dragonwild	1	7	Animal Hide	2	4
+Dragonwild	8	14	Blackroot	2	4
+Dragonwild	15	20	Log	3	5
+Dragonwild	21	28	Drake Hide	1	3
+Dragonwild	29	36	Shed Drake Scale	1	3
+Dragonwild	37	42	Bloodvine	1	3
+Dragonwild	43	48	Stormgrass	1	3
+Dragonwild	49	53	Flame Blossom	1	3
+Dragonwild	54	58	Frostmint	1	3
+Dragonwild	59	63	Dragonbone Fragment	1	2
+Dragonwild	64	67	Ancient Drake Scale	1	2
+Dragonwild	68	71	Basilisk Shed Scale	1	2
+Dragonwild	72	75	Giant Scorpion Carapace	1	2
+Dragonwild	76	79	Heartwood Branch	1	2
+Dragonwild	80	83	Phoenix Fern	1	2
+Dragonwild	84	86	Mana Bloom	1	1
+Dragonwild	87	89	Wyvern Venom Sac	1	1
+Dragonwild	90	91	Thunder Lotus	1	1
+Dragonwild	92	94	Crimson Wyrmroot	1	1
+Dragonwild	95	96	Worldroot Fragment	1	1
+Dragonwild	97	98	Dragontear Flower	1	1
+Dragonwild	99	99	Ancient Dragonblood	1	1
+Dragonwild	100	100	???		

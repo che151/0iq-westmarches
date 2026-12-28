@@ -18,12 +18,23 @@ export const SETTINGS = [
     label: 'Announcements (polls, quests, news)' },
   { key: 'staffChannelId', env: 'STAFF_CHANNEL_ID', group: 'Channels', type: 'channel', label: 'Staff channel (errors, failed backups)' },
   { key: 'questEventChannelId', env: 'QUEST_EVENT_CHANNEL_ID', group: 'Channels', type: 'voice', label: 'Voice channel for quest events' },
+  { key: 'questBoardChannelId', env: 'QUEST_BOARD_CHANNEL_ID', group: 'Quests', type: 'channel',
+    label: 'Quest board (empty: the announcements channel)' },
+  { key: 'questCategoryId', env: 'QUEST_CATEGORY_ID', group: 'Quests', type: 'category',
+    label: 'Category for quest channels (empty: "Quests")' },
+  { key: 'questArchiveId', env: 'QUEST_ARCHIVE_ID', group: 'Quests', type: 'category',
+    label: 'Category for finished quests (empty: "Quest archive")' },
+  { key: 'questRoomDays', env: 'QUEST_ROOM_DAYS', group: 'Quests', type: 'int', min: 1, max: 90,
+    label: 'Days a finished quest channel is kept', hint: 'read-only in the archive, then deleted' },
   { key: 'questSessionHours', env: 'QUEST_SESSION_HOURS', group: 'Quests', type: 'int', min: 1, max: 24,
     label: 'Quest event length (hours)', hint: 'used when the event is not in a voice channel' },
   { key: 'dmRoleName', env: 'DM_ROLE_NAME', group: 'Roles', type: 'text', label: 'Name of the DM role' },
   { key: 'adminRoleName', env: 'ADMIN_ROLE_NAME', group: 'Roles', type: 'text', label: 'Name of the Admin role' },
   { key: 'backupKeep', env: 'BACKUP_KEEP', group: 'Backups', type: 'int', min: 1, max: 365, label: 'Days of daily backups to keep' },
 ];
+
+const CHANNEL_TYPES = new Set(['channel', 'voice', 'category']);
+export const isChannel = (def) => CHANNEL_TYPES.has(def.type);
 
 export const getSettingDef = (key) => {
   const def = SETTINGS.find((s) => s.key === key);
@@ -34,7 +45,7 @@ export const getSettingDef = (key) => {
 // Turns what the admin typed into the value the bot uses. Throws a friendly error if it doesn't fit.
 export function parseSetting(def, raw) {
   const t = raw == null ? '' : String(raw).trim();
-  if (def.type === 'channel' || def.type === 'voice') {
+  if (isChannel(def)) {
     if (!t) return null;
     if (!/^\d{15,25}$/.test(t)) throw new GameError('That is not a channel id.');
     return t;
@@ -107,7 +118,7 @@ export function changedKeys(db) {
 
 export function showSetting(def, value) {
   if (value == null || value === '') return '*not set*';
-  if (def.type === 'channel' || def.type === 'voice') return `<#${value}>`;
+  if (isChannel(def)) return `<#${value}>`;
   if (def.type === 'fraction') return `${Math.round(value * 100)}%`;
   if (def.key === 'resetHour' || def.key === 'reminderHour') return `${String(value).padStart(2, '0')}:00`;
   return String(value);

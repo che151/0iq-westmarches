@@ -50,6 +50,7 @@ export function worldView(db, notice = null) {
     row(
       button(w('add', 'top'), '➕ New continent', ButtonStyle.Success),
       button(w('addin'), '➕ New place inside…', ButtonStyle.Success, !all.length),
+      button(cid('admin', 'c', 'home'), '🧙 Classes'),
       toMenu(),
     ),
   );

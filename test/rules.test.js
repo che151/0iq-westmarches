@@ -10,13 +10,13 @@ function setup(t) {
   return { db, itemId };
 }
 
-test('one action per player per day', (t) => {
-  const { db, itemId } = setup(t);
-  const gather = db.prepare(
-    "INSERT INTO actions (player_id, game_date, kind, item_id, qty) VALUES (1, ?, 'gather', ?, 1)");
-  gather.run('2026-12-15', itemId('Iron Ore'));
-  assert.throws(() => gather.run('2026-12-15', itemId('Iron Ore')), /UNIQUE/);
-  gather.run('2026-12-16', itemId('Iron Ore'));
+// How many actions a day is a game rule now (extra actions, pauses): see gather.test.js and step10.test.js.
+test('one unfinished craft per player', (t) => {
+  const { db } = setup(t);
+  const craft = db.prepare(`INSERT INTO actions (player_id, game_date, kind, recipe_id, finishes_on, done)
+    VALUES (1, ?, 'craft', 1, '2026-12-20', 0)`);
+  craft.run('2026-12-15');
+  assert.throws(() => craft.run('2026-12-16'), /UNIQUE/);
 });
 
 test('inventory can never go below zero', (t) => {

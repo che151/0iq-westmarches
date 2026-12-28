@@ -20,6 +20,9 @@ export function addDays(date, days) {
   return d.toISOString().slice(0, 10);
 }
 
+// "5 Jan": a game day is a plain date, so every reader sees the same one.
+export const dayText = (date) => new Date(`${date}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+
 // Whole days from one date to another ('YYYY-MM-DD').
 export const daysBetween = (from, to) => Math.round((Date.parse(to) - Date.parse(from)) / 86400000);
 

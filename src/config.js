@@ -18,6 +18,13 @@ export const config = {
   announcementsChannelId: env.ANNOUNCEMENTS_CHANNEL_ID || null,
   // Quest sessions become Discord events: in this voice channel if set, else "somewhere else" linking the quest post.
   questEventChannelId: env.QUEST_EVENT_CHANNEL_ID || null,
+  // Quest posts and results go here. Empty = the announcements channel.
+  questBoardChannelId: env.QUEST_BOARD_CHANNEL_ID || null,
+  // Each posted quest gets a private channel in this category, and moves to the archive when it's over.
+  // Empty = categories called "Quests" and "Quest archive", which the bot makes if they don't exist.
+  questCategoryId: env.QUEST_CATEGORY_ID || null,
+  questArchiveId: env.QUEST_ARCHIVE_ID || null,
+  questRoomDays: Number(env.QUEST_ROOM_DAYS || 10), // days a finished quest's channel is kept
   questSessionHours: Number(env.QUEST_SESSION_HOURS || 4), // event length, when it isn't in a voice channel
   voteFraction: Number(env.VOTE_FRACTION || 0.5), // share of eligible players whose yes approves a project
   // Errors, failed backups and other things admins should see. Empty = only the console.

@@ -217,7 +217,7 @@ export function panelView(clock) {
         '**The hub** is everyone\'s: 🤝 contribute materials and gold, then 🏛️ propose and vote on what to build next.\n')),
     row(button(cid('register', 'open'), '👋 Join', ButtonStyle.Success)),
     row(button(cid('status', 'open'), '🎲 Actions', ButtonStyle.Primary), open('character'), open('inventory'), open('recipes')),
-    row(open('hub'), open('projects'), open('help')),
+    row(open('shop'), open('trade'), open('hub'), open('projects'), open('help')),
   );
 }
 

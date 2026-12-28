@@ -22,7 +22,7 @@ import { logView, resetLogFilters } from './log.js';
 import { settingsView } from './settings.js';
 import { backupToTemp } from '../db/backup.js';
 import { pickerView } from './picker.js';
-import { mineView, wizardView } from './quest.js';
+import { questsView, wizardView } from './quest.js';
 import { decideProject, postPanel, projectCard, projectForm } from './dm.js';
 import { describe } from './projects.js';
 import { sqlAnswer } from './admin.js';
@@ -56,25 +56,31 @@ export function menuView({ admin = false, panel = false } = {}) {
         button(m('pick', 'take'), '➖ Take', ButtonStyle.Danger),
         button(m('pick', 'contribs'), '↩️ Hub contributions'),
       ),
-      text('**📜 Quests and the log**'),
+      text('**📜 Quests, discoveries and the log**'),
       row(
         button(m('questnew'), '➕ New quest', ButtonStyle.Success),
-        button(m('questmine'), '📜 My quests', ButtonStyle.Primary),
+        button(m('quests'), '📜 Quests', ButtonStyle.Primary),
+        button(cid('admin', 'd', 'home'), '✨ Discoveries'),
         button(m('log'), '📒 Staff log'),
       ),
       text('**🏛️ Hub projects**'),
-      row(Object.entries(DECISIONS).map(([k, d]) => button(m('proj', k), d.label))),
-      text('**📦 Catalog and world**'),
       row(
         button(m('projnew'), '➕ New project', ButtonStyle.Success),
-        button(m('projedit'), '✏️ Edit project'),
+        button(m('projedit'), '✏️ Edit'),
+        Object.entries(DECISIONS).map(([k, d]) => button(m('proj', k), d.label)),
+      ),
+      text('**📦 Catalog and world**'),
+      row(
         button(cid('admin', 'it', 'home'), '📦 Items'),
+        button(cid('admin', 's', 'home'), '🏪 Shops'),
+        button(cid('admin', 'g', 'home'), '🌿 Gathering'),
         button(cid('admin', 'w', 'home'), '🗺️ World'),
       ),
       showAdmin && line(),
       showAdmin && text('**👑 Admin**'),
       showAdmin && row(
         button(m('hub'), '🏦 Hub fund'),
+        button(cid('admin', 'x', 'home'), '🌍 Game-wide'),
         button(m('settings'), '⚙️ Settings'),
         button(m('sql'), '🛠️ SQL', ButtonStyle.Danger),
       ),
@@ -163,7 +169,7 @@ export async function menuWidget(interaction, ctx) {
 
     // quests
     case 'questnew': return show(wizardView(db, createDraft(db, me)));
-    case 'questmine': return show(mineView(db, me));
+    case 'quests': case 'questmine': return show(questsView(db, me));
 
     // project decisions (any DM)
     case 'proj': {

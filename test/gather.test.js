@@ -19,18 +19,19 @@ function setup(t) {
 
 test('gathering rolls on the table and adds the item', (t) => {
   const db = setup(t);
-  const r = gather(db, '111', 'mining', { now: MON, timezone: TZ, roll: () => 9 });
+  const r = gather(db, '111', 'mining', { now: MON, timezone: TZ, roll: () => 11, amount: (min, max) => max });
   assert.equal(r.item.name, 'Iron Ore');
-  assert.equal(r.roll, 9);
-  assert.deepEqual(getInventory(db, '111').items.map((i) => [i.name, i.qty]), [['Iron Ore', 1]]);
+  assert.equal(r.roll, 11);
+  assert.equal(r.area.name, 'Mine level 1');
+  assert.deepEqual(getInventory(db, '111').items.map((i) => [i.name, i.qty]), [['Iron Ore', 3]]);
 });
 
 test('only one action per day, and a new day allows another', (t) => {
   const db = setup(t);
-  gather(db, '111', 'forage', { now: MON, timezone: TZ, roll: () => 1 });
+  gather(db, '111', 'forage', { now: MON, timezone: TZ, roll: () => 1, amount: () => 1 });
   assert.throws(() => gather(db, '111', 'mining', { now: MON, timezone: TZ, roll: () => 1 }), /already used today/);
-  gather(db, '111', 'forage', { now: TUE, timezone: TZ, roll: () => 1 });
-  assert.equal(getInventory(db, '111').items[0].qty, 2); // 2 Greenleaf
+  gather(db, '111', 'forage', { now: TUE, timezone: TZ, roll: () => 1, amount: () => 1 });
+  assert.equal(getInventory(db, '111').items[0].qty, 2); // 2 Log
 });
 
 test('a 100 is a secret discovery: uses the action, gives no item', (t) => {

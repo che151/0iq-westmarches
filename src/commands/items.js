@@ -11,6 +11,9 @@ import {
 import { listLocations } from '../game/world.js';
 import { STATUS_LABEL } from '../game/projects.js';
 import { logAction } from '../game/staff.js';
+import { formatCoins } from '../game/money.js';
+import { pricer, setPrices, shopsOf } from '../game/shop.js';
+import { form } from './staff-ui.js';
 import { requireDm } from './util.js';
 
 const it = (action, arg) => cid('admin', 'it', action, arg);
@@ -38,7 +41,7 @@ export function itemsView(db, search = null, notice = null) {
   );
 }
 
-const projectOptions = (db, current) => [{ label: 'Nothing (always available)', value: '0', default: !current },
+export const projectOptions = (db, current) => [{ label: 'Nothing (always available)', value: '0', default: !current },
   ...db.prepare('SELECT id, name FROM hub_projects ORDER BY building IS NULL, building, level, name LIMIT 24').all()
     .map((p) => ({ label: p.name.slice(0, 100), value: String(p.id), default: p.id === current }))];
 
@@ -48,6 +51,9 @@ export function itemCard(db, id, notice = null) {
     WHERE r.output_item_id = ? ORDER BY r.id`).all(i.id);
   const places = listLocations(db);
   const u = i.uses;
+  const now = pricer(db)(i);
+  const shops = shopsOf(db, i.id);
+  const priceText = (base, today) => (base == null ? '*no*' : `${formatCoins(base)}${today !== base ? ` (${formatCoins(today)} now)` : ''}`);
   return view(
     card(COLORS.gold,
       text(`## ${notice ? `${notice}: ` : ''}${i.name}\n` + [i.category, i.rarity].filter(Boolean).join(' · ')),
@@ -55,7 +61,10 @@ export function itemCard(db, id, notice = null) {
       line(),
       text(`**Comes from:** ${i.origin ?? '*not set*'}\n` +
         `**Unlocked by:** ${i.unlock ? `${i.unlock.name} (${STATUS_LABEL[i.unlock.status] ?? i.unlock.status})` : 'nothing, always available'}\n` +
-        `**Used in:** ${u.gather} gathering roll${u.gather === 1 ? '' : 's'} · made by ${u.recipesOut} recipe${u.recipesOut === 1 ? '' : 's'} · ` +
+        `**Shop price:** buying ${priceText(i.buy_price, now.buy)} · selling ${priceText(i.sell_price, now.sell)}` +
+        `${shops.length ? ` · sold in ${shops.map((s) => s.name).join(', ')}` : ' · not for sale in any shop'}\n` +
+        `**Gathered at:** ${u.gather.join(', ') || 'nowhere'}\n` +
+        `**Used in:** made by ${u.recipesOut} recipe${u.recipesOut === 1 ? '' : 's'} · ` +
         `ingredient in ${u.recipesIn} · ${u.owners} player${u.owners === 1 ? '' : 's'} own some`),
       recipes.length && text('**Recipes that make it:** ' + recipes.map((r) => `${r.name}${r.unlock_name ? ` (🔒 ${r.unlock_name})` : ''}`).join(', ')),
       text('-# Items and recipes locked by a project stay hidden until it starts building, then show as locked until it is built.')),
@@ -67,7 +76,7 @@ export function itemCard(db, id, notice = null) {
       .addOptions(projectOptions(db, i.unlocked_by))),
     recipes[0] && row(new StringSelectMenuBuilder().setCustomId(it('runlock', recipes[0].id)).setPlaceholder(`Recipe "${recipes[0].name}" unlocked by…`.slice(0, 150))
       .addOptions(projectOptions(db, recipes[0].unlocked_by).map((o) => ({ ...o, label: `Recipe: ${o.label}`.slice(0, 100) })))),
-    row(button(it('edit', i.id), '✏️ Edit', ButtonStyle.Primary), toItems(), toMenu()),
+    row(button(it('edit', i.id), '✏️ Edit', ButtonStyle.Primary), button(it('price', i.id), '💰 Prices', ButtonStyle.Primary), toItems(), toMenu()),
   );
 }
 
@@ -126,6 +135,19 @@ export async function itemsWidget(interaction, ctx) {
       const item = arg === 'new' ? createItem(db, fields) : updateItem(db, arg, fields);
       logAction(db, me, arg === 'new' ? 'item create' : 'item edit', { details: item.name });
       return show(itemCard(db, item.id, arg === 'new' ? '✅ Created' : '✏️ Saved'));
+    }
+    case 'price': {
+      const item = getItem(db, arg);
+      const cp = (n) => (n == null ? '' : formatCoins(n));
+      return interaction.showModal(form(it('priceform', item.id), `Prices: ${item.name}`, [
+        ['buy', 'Players pay (empty = never for sale)', { value: cp(item.buy_price), placeholder: '3 gp 5 sp', required: false, max: 30 }],
+        ['sell', 'Players get for one (empty = not wanted)', { value: cp(item.sell_price), placeholder: '1 gp', required: false, max: 30 }]]));
+    }
+    case 'priceform': {
+      const item = setPrices(db, arg, { buy: interaction.fields.getTextInputValue('buy'), sell: interaction.fields.getTextInputValue('sell') });
+      logAction(db, me, 'item price', { details: `${item.name}: ${item.buy_price == null ? 'not for sale' : formatCoins(item.buy_price)}` +
+        ` / ${item.sell_price == null ? 'not wanted' : formatCoins(item.sell_price)}` });
+      return show(itemCard(db, item.id, '💰 Saved'));
     }
     case 'origin': {
       const item = setItemOrigin(db, arg, pick() || null);

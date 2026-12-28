@@ -31,7 +31,9 @@ function checkSheetUrl(url) {
 }
 
 export function listCharacters(db, playerId) {
-  return db.prepare('SELECT * FROM characters WHERE player_id = ? ORDER BY name').all(playerId);
+  return db.prepare(`SELECT c.*, k.name AS class_name, s.name AS subclass_name FROM characters c
+    LEFT JOIN classes k ON k.id = c.class_id LEFT JOIN classes s ON s.id = c.subclass_id
+    WHERE c.player_id = ? ORDER BY c.name`).all(playerId);
 }
 
 function findCharacter(db, playerId, name) {
@@ -57,12 +59,16 @@ export function updateCharacterSheet(db, discordId, { name, sheetUrl }) {
   return findCharacter(db, player.id, name);
 }
 
+// A deleted PC leaves the quests that are still on; the ones they played stay in the records.
+export const LEAVE_QUESTS = `DELETE FROM quest_signups WHERE character_id = ?
+  AND quest_id IN (SELECT id FROM quests WHERE ended IS NULL)`;
+
 export function removeCharacter(db, discordId, name) {
   const player = requirePlayer(db, discordId);
   const character = findCharacter(db, player.id, name);
   if (!character) throw new GameError(`You don't have a character called ${name}.`);
   if (character.banned_at) throw new GameError(`**${character.name}** is banned. Only an admin can remove them.`);
-  db.prepare('DELETE FROM quest_signups WHERE character_id = ?').run(character.id);
+  db.prepare(LEAVE_QUESTS).run(character.id);
   db.prepare('DELETE FROM characters WHERE id = ?').run(character.id);
   return character;
 }

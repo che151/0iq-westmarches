@@ -16,6 +16,7 @@ const WED = '2026-12-16T10:00:00Z';
 
 function setup(t) {
   const db = freshDb(t);
+  db.exec("UPDATE hub_projects SET status = 'built' WHERE building = 'Forge'"); // its recipes are open
   registerPlayer(db, { discordId: '111', name: 'Ana' });
   return db;
 }

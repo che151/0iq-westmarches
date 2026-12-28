@@ -1,0 +1,14 @@
+class	subclasses
+Artificer	Alchemist; Armorer; Artillerist; Battle Smith
+Barbarian	Path of the Berserker; Path of the Totem Warrior; Path of the Wild Heart; Path of the World Tree; Path of the Zealot; Path of the Ancestral Guardian; Path of the Storm Herald; Path of the Beast; Path of Wild Magic; Path of the Giant; Path of the Battlerager
+Bard	College of Creation; College of Dance; College of Eloquence; College of Glamour; College of Lore; College of Spirits; College of Swords; College of Valor; College of Whispers
+Cleric	Arcana Domain; Death Domain; Forge Domain; Grave Domain; Knowledge Domain; Life Domain; Light Domain; Nature Domain; Order Domain; Peace Domain; Tempest Domain; Trickery Domain; Twilight Domain; War Domain
+Druid	Circle of Dreams; Circle of Spores; Circle of Stars; Circle of the Land; Circle of the Moon; Circle of the Sea; Circle of the Shepherd; Circle of Wildfire
+Fighter	Arcane Archer; Battle Master; Cavalier; Champion; Echo Knight; Eldritch Knight; Psi Warrior; Purple Dragon Knight; Rune Knight; Samurai
+Monk	Warrior of Mercy; Warrior of Shadow; Warrior of the Elements; Warrior of the Open Hand; Way of the Ascendant Dragon; Way of the Astral Self; Way of the Drunken Master; Way of the Kensei; Way of the Long Death; Way of the Sun Soul
+Paladin	Oath of Conquest; Oath of Devotion; Oath of Glory; Oath of Redemption; Oath of the Ancients; Oath of the Crown; Oath of the Watchers; Oath of Vengeance; Oathbreaker
+Ranger	Beast Master; Drakewarden; Fey Wanderer; Gloom Stalker; Horizon Walker; Hunter; Monster Slayer; Swarmkeeper
+Rogue	Arcane Trickster; Assassin; Inquisitive; Mastermind; Phantom; Scout; Soulknife; Swashbuckler; Thief
+Sorcerer	Aberrant Sorcery; Clockwork Sorcery; Divine Soul; Draconic Sorcery; Lunar Sorcery; Shadow Magic; Storm Sorcery; Wild Magic Sorcery
+Warlock	The Archfey; The Celestial; The Fathomless; The Fiend; The Genie; The Great Old One; The Hexblade; The Undead; The Undying
+Wizard	Abjurer; Bladesinger; Chronurgist; Conjurer; Diviner; Enchanter; Evoker; Graviturgist; Illusionist; Necromancer; Order of Scribes; Transmuter; War Magic

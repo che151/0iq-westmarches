@@ -173,6 +173,174 @@ export const migrations = [
       ALTER TABLE players ADD COLUMN remind INTEGER NOT NULL DEFAULT 0;  -- wants the evening reminder
       ALTER TABLE players ADD COLUMN reminded_on TEXT;                   -- last game day it was handled`,
   },
+  {
+    version: 12,
+    name: 'gathering places',
+    // The places and their tables are filled in from db/data/ (see src/db/catalog.js).
+    sql: `
+      CREATE TABLE activities (             -- ways to gather: foraging, mining…
+        key   TEXT PRIMARY KEY,             -- kept in actions.source
+        name  TEXT NOT NULL UNIQUE,         -- 'Foraging'
+        emoji TEXT NOT NULL,
+        verb  TEXT NOT NULL                 -- the button: 'Forage'
+      );
+      INSERT INTO activities (key, name, emoji, verb) VALUES
+        ('forage', 'Foraging', '🌿', 'Forage'), ('mining', 'Mining', '⛏️', 'Mine');
+      CREATE TABLE areas (                  -- where to do it, each with its own d100 table
+        id          INTEGER PRIMARY KEY,
+        activity    TEXT NOT NULL REFERENCES activities(key),
+        name        TEXT NOT NULL UNIQUE,
+        description TEXT,
+        unlocked_by INTEGER REFERENCES hub_projects(id),
+        location_id INTEGER REFERENCES world_locations(id)
+      );
+      CREATE TABLE area_rolls (
+        area_id   INTEGER NOT NULL REFERENCES areas(id) ON DELETE CASCADE,
+        roll_from INTEGER NOT NULL CHECK (roll_from BETWEEN 1 AND 100),
+        roll_to   INTEGER NOT NULL CHECK (roll_to BETWEEN roll_from AND 100),
+        item_id   INTEGER REFERENCES items(id),   -- NULL = secret discovery, ping a DM
+        qty_min   INTEGER NOT NULL DEFAULT 1 CHECK (qty_min >= 1),
+        qty_max   INTEGER NOT NULL DEFAULT 1 CHECK (qty_max >= qty_min),
+        PRIMARY KEY (area_id, roll_from)
+      );
+      ALTER TABLE actions ADD COLUMN area_id INTEGER REFERENCES areas(id);
+      DROP TABLE gather_rolls;              -- the old one-table-per-activity version
+      CREATE TABLE catalog_updates (        -- which updates from db/data/ this database already has
+        version INTEGER PRIMARY KEY,
+        at      TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );`,
+  },
+  {
+    version: 13,
+    name: 'shops and prices',
+    // Prices, shops and what they stock are filled in from db/data/ (see src/db/catalog.js).
+    sql: `
+      ALTER TABLE items ADD COLUMN buy_price INTEGER CHECK (buy_price > 0);    -- copper a player pays a shop for one; NULL = never for sale
+      ALTER TABLE items ADD COLUMN sell_price INTEGER CHECK (sell_price > 0);  -- copper a shop pays for one; NULL = shops don't want it
+      CREATE TABLE shops (
+        id          INTEGER PRIMARY KEY,
+        name        TEXT NOT NULL UNIQUE,
+        description TEXT,
+        unlocked_by INTEGER REFERENCES hub_projects(id)
+      );
+      CREATE TABLE shop_items (             -- what each shop has for sale (unlimited stock)
+        shop_id INTEGER NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
+        item_id INTEGER NOT NULL REFERENCES items(id),
+        PRIMARY KEY (shop_id, item_id)
+      );
+      CREATE TABLE price_changes (          -- "Drakmora herbs +20%": on top of the item prices while it lasts
+        id         INTEGER PRIMARY KEY,
+        reason     TEXT,                    -- shown to players
+        side       TEXT NOT NULL CHECK (side IN ('buy','sell','both')),
+        percent    INTEGER NOT NULL,        -- +20, -10
+        category   TEXT,                    -- only this item type; NULL = every type
+        origin_id  INTEGER REFERENCES world_locations(id),  -- only items from there (or inside it); NULL = anywhere
+        ends_at    TEXT,                    -- ISO; NULL = until a DM removes it
+        created_by TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE TABLE shop_sales (             -- who traded what with the shops
+        id        INTEGER PRIMARY KEY,
+        at        TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        player_id INTEGER NOT NULL REFERENCES players(id),
+        side      TEXT NOT NULL CHECK (side IN ('buy','sell')),
+        shop_id   INTEGER REFERENCES shops(id) ON DELETE SET NULL,
+        item_id   INTEGER NOT NULL REFERENCES items(id),
+        qty       INTEGER NOT NULL CHECK (qty > 0),
+        total     INTEGER NOT NULL          -- copper
+      );`,
+  },
+  {
+    version: 14,
+    name: 'trades between players',
+    sql: `
+      CREATE TABLE trades (
+        id         INTEGER PRIMARY KEY,
+        from_id    INTEGER NOT NULL REFERENCES players(id),
+        to_id      INTEGER NOT NULL REFERENCES players(id),
+        status     TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','accepted','declined','cancelled','expired')),
+        note       TEXT,
+        created_at TEXT NOT NULL,           -- ISO
+        ended_at   TEXT                     -- ISO
+      );
+      CREATE TABLE trade_items (            -- nothing moves until the other player accepts
+        trade_id INTEGER NOT NULL REFERENCES trades(id) ON DELETE CASCADE,
+        side     TEXT NOT NULL CHECK (side IN ('give','want')),  -- seen by whoever made the offer
+        item_id  INTEGER NOT NULL REFERENCES items(id),
+        qty      INTEGER NOT NULL CHECK (qty > 0),
+        PRIMARY KEY (trade_id, side, item_id)
+      );
+      CREATE INDEX trades_open ON trades(status, to_id);`,
+  },
+  {
+    version: 15,
+    name: 'classes, quest results and channels, secret discoveries',
+    // The classes are filled in from db/data/ (see src/db/catalog.js).
+    sql: `
+      CREATE TABLE classes (                -- classes, and their subclasses (parent_id = the class)
+        id        INTEGER PRIMARY KEY,
+        name      TEXT NOT NULL,
+        parent_id INTEGER REFERENCES classes(id)
+      );
+      CREATE UNIQUE INDEX classes_name ON classes(lower(name), ifnull(parent_id, 0));
+      ALTER TABLE characters ADD COLUMN level INTEGER CHECK (level BETWEEN 1 AND 20);
+      ALTER TABLE characters ADD COLUMN class_id INTEGER REFERENCES classes(id);
+      ALTER TABLE characters ADD COLUMN subclass_id INTEGER REFERENCES classes(id);
+
+      ALTER TABLE quests ADD COLUMN ended TEXT CHECK (ended IN ('played','cancelled'));  -- NULL = still on
+      ALTER TABLE quests ADD COLUMN ended_at TEXT;            -- ISO
+      ALTER TABLE quests ADD COLUMN cancel_reason TEXT;
+      ALTER TABLE quests ADD COLUMN outcome TEXT;             -- what happened, shown on the quest
+      ALTER TABLE quests ADD COLUMN day_reminder_sent INTEGER NOT NULL DEFAULT 0;  -- the 24-hour reminder went out
+      ALTER TABLE quests ADD COLUMN room_id TEXT;             -- its private channel
+      ALTER TABLE quests ADD COLUMN room_access TEXT;         -- who can see it now: Discord ids, comma-separated
+      ALTER TABLE quests ADD COLUMN room_delete_at TEXT;      -- ISO; set once it's in the archive
+      -- quests whose session is already past or within a day don't get a late reminder after the update
+      UPDATE quests SET day_reminder_sent = 1 WHERE session_at IS NOT NULL
+        AND session_at <= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '+1 day');
+      ALTER TABLE quest_signups ADD COLUMN attended INTEGER;  -- 1 played, 0 didn't come; NULL = not said yet
+      CREATE TABLE quest_dms (              -- co-DMs: they manage the quest like its owner
+        quest_id   INTEGER NOT NULL REFERENCES quests(id) ON DELETE CASCADE,
+        discord_id TEXT NOT NULL,
+        PRIMARY KEY (quest_id, discord_id)
+      );
+      CREATE TABLE quest_rewards (          -- planned until it's played, then what was given
+        quest_id  INTEGER NOT NULL REFERENCES quests(id) ON DELETE CASCADE,
+        player_id INTEGER REFERENCES players(id),   -- NULL = everyone who came gets this
+        item_id   INTEGER NOT NULL REFERENCES items(id),
+        qty       INTEGER NOT NULL CHECK (qty > 0)
+      );
+      CREATE UNIQUE INDEX quest_rewards_line ON quest_rewards(quest_id, ifnull(player_id, 0), item_id);
+
+      CREATE TABLE discoveries (            -- secret discoveries (a 100 while gathering) for a DM to resolve
+        id          INTEGER PRIMARY KEY,
+        player_id   INTEGER NOT NULL REFERENCES players(id),
+        action_id   INTEGER REFERENCES actions(id) ON DELETE SET NULL,
+        area_id     INTEGER REFERENCES areas(id) ON DELETE SET NULL,
+        found_at    TEXT NOT NULL,          -- ISO
+        resolved_at TEXT,                   -- ISO; NULL = open
+        resolved_by TEXT,                   -- Discord id
+        result      TEXT                    -- what they got, or were told
+      );`,
+  },
+  {
+    version: 16,
+    name: 'game-wide events',
+    sql: `
+      CREATE TABLE game_events (            -- for everyone: extra actions, or no actions at all
+        id         INTEGER PRIMARY KEY,
+        kind       TEXT NOT NULL CHECK (kind IN ('extra','pause')),
+        amount     INTEGER NOT NULL DEFAULT 1 CHECK (amount > 0),  -- extra: how many more a day
+        from_day   TEXT NOT NULL,           -- game days, both included
+        to_day     TEXT,                    -- NULL = until an admin ends it
+        reason     TEXT,                    -- shown to players
+        created_by TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      -- "one action a day" now depends on the events, so the rule lives in src/game/actions.js
+      DROP INDEX one_action_per_day;
+      CREATE INDEX actions_day ON actions(player_id, game_date);`,
+  },
 ];
 
 export function migrate(db) {

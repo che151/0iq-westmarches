@@ -17,7 +17,7 @@ export function formatCoins(cp) {
 
 // "3gp 5sp", "3 gp", "250 cp", "12" (a bare number means gp) -> copper pieces
 export function parseCoins(text) {
-  const s = String(text).trim().toLowerCase();
+  const s = String(text).trim().toLowerCase().replace(/(\d),(?=\d{3})/g, '$1'); // "1,250 gp" too
   if (/^\d+$/.test(s)) return Number(s) * VALUE.gp;
   const re = /(\d+)\s*(pp|gp|sp|cp)/g;
   let total = 0;

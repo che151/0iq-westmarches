@@ -1,0 +1,238 @@
+name	type	rarity	description
+Coins	currency		Money, counted in copper pieces (100 cp = 1 gp)
+Log	wood	common	Felled timber, sawn into planks
+Animal Hide	hide	common	Rough hide, tanned into leather
+Drake Hide	hide	uncommon	Tough scaled hide, for reinforced leather
+Greenleaf	herb	common	Basic healing ingredient
+Redroot	herb	common	Stops minor bleeding
+Bittermint	herb	common	Helps nausea/poison symptoms
+Sungrass	herb	common	Tea; restores a little energy
+Blue Sage	herb	common	Calming medicine
+Wild Garlic	herb	common	Food/medicine
+Silver Thyme	herb	common	Antiseptic ingredient
+Emberleaf	herb	common	Warming tea
+Sweetroot	herb	common	Food and potion sweetener
+Moonmint	herb	common	Sleep/relaxation mixture
+Ironweed	herb	common	Tough fibers for crafting
+Bloodberries	herb	common	Food and red dye
+Honeycaps	mushroom	common	Edible mushrooms
+Stone Moss	herb	common	Poultices
+Glow Moss	herb	common	Gives faint light
+Thornberries	herb	common	Food; mildly sour
+Blackroot	herb	common	Strong bitter medicine
+Feathergrass	herb	common	Bandages and stuffing
+Fire Peppers	herb	common	Food; warming mixtures
+Rainleaf	herb	common	Collects unusually clean water
+Ghostcap Mushroom	mushroom	common	Alchemical ingredient
+Wild Honey	herb	common	Food, medicine, brewing
+Pine Resin	resin	common	Glue, repairs and crafting
+River Reeds	herb	common	Rope, baskets and arrows
+Chalkstone	stone	common	Marking trails
+Flint	stone	common	Tools and mundane crafting
+Clay Deposit	stone	common	Pottery
+Saltroot	herb	common	Preserving food
+Dragon Grass	herb	common	Feed favored by some drakes
+Kobold Turnip	herb	common	Ugly but edible
+Copperleaf	herb	uncommon	Alchemy; reacts to poison
+Frostmint	herb	uncommon	Cooling salves
+Flame Blossom	herb	uncommon	Fire-resistance mixtures
+Stormgrass	herb	uncommon	Crackles before storms
+Dragon's Tongue	herb	uncommon	Potion ingredient
+Scale Moss	herb	uncommon	Toughens medicinal salves
+Wyrmroot	herb	uncommon	Draconic alchemy
+Nightshade Rose	herb	uncommon	Poison/alchemy ingredient
+Golden Clover	herb	uncommon	Valuable medicinal herb
+Whisperweed	herb	uncommon	Rustles when creatures approach
+Dreamcap	mushroom	uncommon	Sleep potion ingredient
+Spider Lily	herb	uncommon	Antitoxin ingredient
+Ironroot	herb	uncommon	Strengthening tonic ingredient
+Bluebell Fungus	mushroom	uncommon	Glows when disturbed
+Ash Rose	herb	uncommon	Grows around burned areas
+Marsh Lotus	herb	uncommon	Healing/alchemy
+Wyvern Fern	herb	uncommon	Poison-resistance mixtures
+Drakeberry	herb	uncommon	Spicy berry; drakes love it
+Stonebloom	herb	uncommon	Grows directly from rock
+Moonflower	herb	uncommon	Opens only at night
+Sun Orchid	herb	uncommon	Radiant-themed alchemy
+Bloodvine	herb	uncommon	Powerful red dye/alchemy
+Mist Mushroom	mushroom	uncommon	Creates a little vapor when crushed
+Sparkberries	herb	uncommon	Tingle with static energy
+Crystal Moss	herb	uncommon	Magical crafting
+Deepwater Kelp	herb	uncommon	Potions and food
+Giant Snail Slime	monster part	uncommon	Adhesive/alchemical base
+Shed Drake Scale	monster part	uncommon	Armor/crafting
+Giant Spider Silk	monster part	uncommon	Strong thread
+Wyvern Feather	monster part	uncommon	Valuable fletching/crafting material
+Fire Beetle Shell	monster part	uncommon	Produces dim reddish light
+Giant Lizard Hide	monster part	uncommon	Leatherworking
+Basilisk Shed Scale	monster part	rare	Defensive alchemy
+Petrified Wood	wood	uncommon	Durable crafting material
+Ancient Amber	resin	uncommon	Jewelry/alchemy
+Black Salt	stone	uncommon	Magical/alchemical reagent
+Red Crystal Shard	crystal	uncommon	Fire-related crafting
+Blue Crystal Shard	crystal	uncommon	Cold-related crafting
+Green Crystal Shard	crystal	uncommon	Nature/acid crafting
+White Crystal Shard	crystal	uncommon	Storm-related crafting
+Dragonblood Orchid	herb	rare	Powerful draconic potions
+Wyrmheart Mushroom	mushroom	rare	Strength/fortitude mixtures
+Phoenix Fern	herb	rare	Powerful healing ingredient
+Ghost Orchid	herb	rare	Invisibility/stealth alchemy
+Starflower	herb	rare	Magical restorative potions
+Dragonfire Pepper	herb	rare	Fire-related concoctions
+Iceblood Berry	herb	rare	Cold-resistance mixtures
+Thunder Lotus	herb	rare	Lightning-related mixtures
+Stoneskin Root	herb	rare	Defensive potion ingredient
+Spirit Moss	herb	rare	Spiritual/divine crafting
+Mana Bloom	herb	rare	Magical potion ingredient
+Heartwood Branch	wood	rare	Wands, staffs and bows
+Ancient Drake Scale	monster part	rare	High-quality armor material
+Wyvern Venom Sac	monster part	rare	Valuable alchemical reagent
+Giant Scorpion Carapace	monster part	rare	Armor/alchemy
+Dragonbone Fragment	monster part	rare	Weapons and magical crafting
+Elemental Crystal	crystal	rare	Elemental enchantments
+Moonstone Deposit	gem	rare	Magical jewelry
+Star-Iron Fragment	ore	rare	Extremely valuable smithing material
+Fossilized Dragon Scale	monster part	rare	Ancient crafting/lore component
+Dragontear Flower	herb	very rare	Greater healing/restoration
+Crimson Wyrmroot	herb	very rare	Powerful draconic mixtures
+Living Crystal	crystal	very rare	Slowly regrows after being chipped
+Ancient Dragon Resin	resin	very rare	Powerful enchanting material
+Worldroot Fragment	wood	very rare	Nature magic/crafting
+Dragon Pearl	monster part	very rare	Found near old draconic nesting grounds
+Prismatic Scale	monster part	very rare	Unknown dragon origin; powerful crafting
+Dragonheart Seed	herb	very rare	Can grow into a magical plant
+Ancient Dragonblood	monster part	legendary	Crystallized blood from an ancient dragon
+Coal	stone	common	Fuel, smithing
+Limestone	stone	common	Building material
+Sandstone	stone	common	Construction
+Granite	stone	common	Strong building stone
+Slate	stone	common	Roofing, tablets
+Quartz	gem	common	Jewelry, basic alchemy
+Iron Ore	ore	common	Weapons and armor
+Copper Ore	ore	common	Coins, tools, crafting
+Tin Ore	ore	common	Used with copper for bronze
+Lead Ore	ore	common	Weights, construction
+Zinc Ore	ore	common	Metalworking
+Sulfur	stone	common	Alchemy
+Rock Salt	stone	common	Food preservation
+Chalk	stone	common	Marking and construction
+Marble	stone	common	Statues and expensive construction
+Obsidian	stone	common	Sharp tools, decoration
+Red Quartz	gem	common	Jewelry
+Smoky Quartz	gem	common	Jewelry
+Amethyst	gem	uncommon	Jewelry, magical components
+Citrine	gem	uncommon	Jewelry
+Garnet	gem	uncommon	Jewelry
+Jade	gem	uncommon	Jewelry and carvings
+Agate	gem	uncommon	Jewelry
+Jasper	gem	uncommon	Decorative stone
+Onyx	gem	uncommon	Jewelry, dark magic components
+Moonstone	gem	uncommon	Magical crafting
+Bloodstone	gem	uncommon	Alchemy, ritual components
+Amber Pocket	gem	uncommon	Jewelry, alchemy
+Silver Ore	ore	uncommon	Weapons, jewelry, coins
+Electrum Ore	ore	uncommon	Valuable metal
+Cobalt Ore	ore	uncommon	Strong alloys, blue pigment
+Nickel Ore	ore	uncommon	Metal alloys
+Deep Iron Ore	ore	uncommon	Better-quality weapons
+Black Iron Ore	ore	uncommon	Heavy armor and weapons
+Red Iron Ore	ore	uncommon	Holds heat unusually well
+Dragonstone	gem	uncommon	Draconic crafting
+Fire Opal	gem	uncommon	Fire-related alchemy
+Aquamarine	gem	uncommon	Jewelry, water magic
+Peridot	gem	uncommon	Jewelry, nature magic
+Black Pearl	gem	uncommon	Valuable magical component
+Crystal Geode	crystal	uncommon	Contains random crystals
+Pyrite	gem	uncommon	Looks suspiciously like gold 😂
+Ancient Bronze	ore	uncommon	Usually found in old ruins
+Dwarven Steel Scrap	ore	uncommon	Can be reforged
+Dragonbone Fossil	monster part	uncommon	Crafting and research
+Petrified Dragon Eggshell	monster part	uncommon	Draconic alchemy
+Glowing Crystal	crystal	uncommon	Produces dim light
+Mana Crystal Fragment	crystal	uncommon	Magical crafting
+Gold Ore	ore	rare	Coins, jewelry
+Platinum Ore	ore	rare	Extremely valuable metal
+Sapphire	gem	rare	Jewelry, cold/water magic
+Ruby	gem	rare	Jewelry, fire magic
+Emerald	gem	rare	Jewelry, nature magic
+Large Amethyst	gem	rare	Magical crafting
+Large Fire Opal	gem	rare	Fire enchantments
+Star Sapphire	gem	rare	Powerful magical component
+Black Sapphire	gem	rare	Shadow-related crafting
+Dragon Opal	gem	rare	Changes color near dragons
+Mithral Ore	ore	rare	Lightweight weapons and armor
+Adamantine Ore	ore	rare	Extremely durable equipment
+Cold Iron	ore	rare	Useful against certain magical creatures
+Volcanic Steel Ore	ore	rare	Holds extreme heat
+Frostsilver Ore	ore	rare	Naturally cold metal
+Stormsilver Ore	ore	rare	Conducts magical electricity
+Blood Iron	ore	rare	Reacts strangely to blood
+Ghoststeel Ore	ore	rare	Magical weapon material
+Deep Crystal	crystal	rare	Psionic/magical crafting
+Runestone	stone	rare	Naturally forms rune-like markings
+Diamond	gem	rare	Extremely valuable; spell/crafting component
+Black Diamond	gem	rare	Dark magical crafting
+Blue Diamond	gem	rare	Cold/storm enchantments
+Red Diamond	gem	rare	Fire enchantments
+Dragon Diamond	gem	rare	Forms near ancient dragon remains
+Elemental Fire Crystal	crystal	rare	Fire enchantments
+Elemental Frost Crystal	crystal	rare	Cold enchantments
+Elemental Storm Crystal	crystal	rare	Lightning enchantments
+Elemental Earth Crystal	crystal	rare	Defensive enchantments
+Elemental Acid Crystal	crystal	rare	Acid enchantments
+Pure Mana Crystal	crystal	very rare	Powerful magical crafting
+Celestial Silver	ore	very rare	Radiant/divine equipment
+Shadow Ore	ore	very rare	Absorbs nearby light
+Void Crystal	crystal	very rare	Strange magical material
+Dragonsteel Ore	ore	very rare	Legendary draconic metal
+Wyrmsilver	ore	very rare	Silver infused with dragon magic
+Heartstone	gem	very rare	Pulses faintly like a heartbeat
+Living Metal	ore	very rare	Slowly repairs small damage
+Ancient Mithral Vein	ore	very rare	Large source of mithral
+Ancient Adamantine Vein	ore	very rare	Exceptionally valuable deposit
+Prismatic Diamond	gem	very rare	Holds several elemental energies
+Dragonheart Crystal	crystal	very rare	Forms where a powerful dragon died
+Star-Iron	ore	very rare	Strange metal believed to have fallen from the sky
+Soul Crystal	crystal	very rare	Can contain magical energy
+Worldstone	stone	very rare	Ancient earth-magic material
+Primordial Ore	ore	very rare	Raw elemental metal
+Ancient Dragonsteel	ore	legendary	Metal from the age of dragons
+Astral Diamond	gem	legendary	Exceptionally powerful magical gemstone
+Dragon King's Gem	gem	legendary	Ancient gem containing immense draconic energy
+Stone Block	material	common	Squared stone for walls and mine supports
+Brick	material	common	Fired clay, for furnaces and chimneys
+Rope	gear	common	50 feet of woven reed rope
+Bundle of Arrows	ammunition	common	20 arrows
+Bundle of Torches	gear	common	10 torches
+Travel Rations	gear	common	One day of food
+Healer's Kit	gear	common	Ten uses. Stabilises a dying creature without a check
+Shield	armor	common	+2 AC while held
+Longbow	weapon	common	A longbow
+Heartwood Bow	weapon	uncommon	A longbow of living wood. Counts as magical
+Martial Weapon	weapon	common	Any one nonmagical martial melee weapon; tell your DM which
+Metal Armor	armor	uncommon	Any one nonmagical metal armor; tell your DM which
+Obsidian Dagger	weapon	common	A dagger with a volcanic glass blade
+Silver Necklace	jewelry	uncommon	A silver chain with a cut amethyst
+Gold Ring	jewelry	rare	A gold band with a cut garnet
+Cold Iron Ingot	ingot	rare	Fey and fiends hate its touch
+Star-Iron Ingot	ingot	legendary	Metal that fell from the sky
++1 Weapon	magic item	uncommon	Any one weapon with +1 to attack and damage
++2 Weapon	magic item	rare	Any one weapon with +2 to attack and damage
++1 Armor	magic item	rare	Any one armor with +1 AC
++2 Armor	magic item	very rare	Any one armor with +2 AC
+Worldroot Staff	magic item	very rare	A staff grown from the world's roots. Its effect is up to a DM
+Potion of Healing	potion	common	Restores 2d4 + 2 hit points
+Potion of Greater Healing	potion	uncommon	Restores 4d4 + 4 hit points
+Potion of Superior Healing	potion	rare	Restores 8d4 + 8 hit points
+Potion of Supreme Healing	potion	very rare	Restores 10d4 + 20 hit points
+Potion of Climbing	potion	common	Climb speed equal to your walking speed for 1 hour
+Potion of Fire Resistance	potion	uncommon	Resistance to fire damage for 1 hour
+Potion of Cold Resistance	potion	uncommon	Resistance to cold damage for 1 hour
+Potion of Lightning Resistance	potion	uncommon	Resistance to lightning damage for 1 hour
+Antitoxin	potion	common	Advantage on saves against poison for 1 hour
+Alchemist's Fire	alchemical	common	A flask that bursts into flames when thrown
+Acid Vial	alchemical	common	A vial of acid to throw
+Basic Poison	poison	common	Coats one weapon or a few pieces of ammunition
+Wyvern Poison	poison	rare	A deadly venom that coats one weapon
+Sleeping Draught	alchemical	uncommon	Brings deep sleep. Its effect is up to a DM
+Dragonblood Elixir	potion	legendary	Brewed from ancient dragon blood. Its effect is up to a DM

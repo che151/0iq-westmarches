@@ -5,8 +5,8 @@ import { ButtonStyle, button, card, cid, COLORS, open, row, text, view } from '.
 import {
   addCharacter, listCharacters, removeCharacter, requirePlayer, updateCharacterSheet,
 } from '../game/players.js';
+import { buildText, getMyCharacter, listClasses, setBuild } from '../game/classes.js';
 import { PRIVATE } from './util.js';
-import { GameError } from '../game/errors.js';
 
 export const data = new SlashCommandBuilder()
   .setName('character')
@@ -23,7 +23,8 @@ export const data = new SlashCommandBuilder()
     .addStringOption((o) => o.setName('name').setDescription('Character name').setRequired(true)));
 
 function line(c) {
-  return c.sheet_url ? `• **${c.name}**: <${c.sheet_url}>` : `• **${c.name}** (no sheet link)`;
+  const build = buildText(c);
+  return `• **${c.name}**${build ? `, ${build}` : ''}${c.sheet_url ? `: <${c.sheet_url}>` : ' (no sheet link)'}`;
 }
 
 export async function execute(interaction, { db }) {
@@ -35,7 +36,7 @@ export async function execute(interaction, { db }) {
       name: interaction.options.getString('name'),
       sheetUrl: interaction.options.getString('sheet'),
     });
-    return interaction.reply(`Added **${c.name}**.${c.sheet_url ? ` Sheet: <${c.sheet_url}>` : ''}`);
+    return interaction.reply(pcView(db, getMyCharacter(db, me, c.id), `✅ Added. Now pick their class and level.`));
   }
   if (sub === 'sheet') {
     const c = updateCharacterSheet(db, me, {
@@ -78,20 +79,21 @@ export function charactersView(db, discordId, notice = null) {
   );
 }
 
-function myCharacter(db, discordId, id) {
-  const player = requirePlayer(db, discordId);
-  const c = listCharacters(db, player.id).find((x) => x.id === Number(id));
-  if (!c) throw new GameError("That PC doesn't exist any more.");
-  return c;
-}
-
-// One PC: change the sheet link, or delete it (with a confirmation).
-function pcView(c, notice = null) {
+// One PC: pick class, subclass and level, change the sheet link, or delete it (with a confirmation).
+function pcView(db, c, notice = null) {
+  const select = (action, placeholder, options) => row(new StringSelectMenuBuilder().setCustomId(cid('character', action, c.id))
+    .setPlaceholder(placeholder).addOptions(options.slice(0, 25)));
+  const pick = (list, current) => list.map((k) => ({ label: k.name.slice(0, 100), value: String(k.id), default: k.id === current }));
+  const subclasses = c.class_id ? listClasses(db, c.class_id) : [];
   return view(
     card(c.banned_at ? COLORS.red : COLORS.blue,
       text(`## 👤 ${c.name}` + (notice ? `\n${notice}` : '') + '\n' +
+        `${buildText(c) ? `**${buildText(c)[0].toUpperCase()}${buildText(c).slice(1)}**` : '*Pick a class and level below.*'}\n` +
         (c.sheet_url ? `Sheet: <${c.sheet_url}>` : 'No sheet link yet.') +
         (c.banned_at ? `\n🚫 **Banned**${c.ban_reason ? `: ${c.ban_reason}` : ''}. Only an admin can delete this PC.` : ''))),
+    select('class', 'Class…', pick(listClasses(db), c.class_id)),
+    subclasses.length > 0 && select('subclass', 'Subclass…', pick(subclasses, c.subclass_id)),
+    select('level', 'Level…', Array.from({ length: 20 }, (_, i) => ({ label: `Level ${i + 1}`, value: String(i + 1), default: c.level === i + 1 }))),
     row(
       button(cid('character', 'sheet', c.id), '🔗 Sheet link', ButtonStyle.Primary),
       button(cid('character', 'del', c.id), '🗑️ Delete', ButtonStyle.Danger, Boolean(c.banned_at)),
@@ -119,13 +121,17 @@ export async function handleWidget(interaction, { db }) {
       name: interaction.fields.getTextInputValue('name'),
       sheetUrl: interaction.fields.getTextInputValue('sheet') || null,
     });
-    const v = charactersView(db, me, `✅ Added **${c.name}**.`);
+    const v = pcView(db, getMyCharacter(db, me, c.id), '✅ Added. Now pick their class and level.');
     return interaction.isFromMessage?.() ? interaction.update(v) : interaction.reply(v);
   }
+  if (['class', 'subclass', 'level'].includes(action)) {
+    const key = { class: 'classId', subclass: 'subclassId', level: 'level' }[action];
+    return interaction.update(pcView(db, setBuild(db, me, id, { [key]: Number(interaction.values[0]) }), '✅ Saved.'));
+  }
   if (action === 'back') return interaction.update(charactersView(db, me));
-  if (action === 'pick') return interaction.update(pcView(myCharacter(db, me, interaction.values[0])));
+  if (action === 'pick') return interaction.update(pcView(db, getMyCharacter(db, me, interaction.values[0])));
   if (action === 'sheet') {
-    const c = myCharacter(db, me, id);
+    const c = getMyCharacter(db, me, id);
     const t = new TextInputBuilder().setCustomId('sheet').setLabel('Sheet link').setStyle(TextInputStyle.Short)
       .setRequired(true).setPlaceholder('https://app.roll20.net/… or dndbeyond.com/…').setMaxLength(300);
     if (c.sheet_url) t.setValue(c.sheet_url);
@@ -133,20 +139,20 @@ export async function handleWidget(interaction, { db }) {
       .setTitle(`${c.name}: sheet link`.slice(0, 45)).addComponents(new ActionRowBuilder().addComponents(t)));
   }
   if (action === 'sheetform') {
-    const c = myCharacter(db, me, id);
+    const c = getMyCharacter(db, me, id);
     const updated = updateCharacterSheet(db, me, { name: c.name, sheetUrl: interaction.fields.getTextInputValue('sheet') });
-    return interaction.update(pcView(updated, '✅ Sheet link saved.'));
+    return interaction.update(pcView(db, getMyCharacter(db, me, updated.id), '✅ Sheet link saved.'));
   }
   if (action === 'del') {
-    const c = myCharacter(db, me, id);
+    const c = getMyCharacter(db, me, id);
     return interaction.update(view(
       card(COLORS.red, text(`## 🗑️ Delete ${c.name}?\nThis can't be undone. Their quest sign-ups go too. ` +
         'Your items and gold stay: they belong to you, not to the PC.')),
       row(button(cid('character', 'delyes', c.id), 'Delete', ButtonStyle.Danger), button(cid('character', 'pick2', c.id), 'Cancel'))));
   }
-  if (action === 'pick2') return interaction.update(pcView(myCharacter(db, me, id)));
+  if (action === 'pick2') return interaction.update(pcView(db, getMyCharacter(db, me, id)));
   if (action === 'delyes') {
-    const c = removeCharacter(db, me, myCharacter(db, me, id).name);
+    const c = removeCharacter(db, me, getMyCharacter(db, me, id).name);
     return interaction.update(charactersView(db, me, `🗑️ Deleted **${c.name}**.`));
   }
 }

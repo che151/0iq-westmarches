@@ -54,6 +54,15 @@ export async function syncQuestEvent(interaction, db, config, id) {
   const existing = q.event_id ? await events.fetch(q.event_id).catch(() => null) : null;
   const setId = (v) => db.prepare('UPDATE quests SET event_id = ? WHERE id = ?').run(v, q.id);
 
+  // it was cancelled or played: no event left waiting (one that already started is left alone)
+  if (q.ended) {
+    if (existing && Date.parse(q.session_at) > Date.now()) {
+      await existing.delete().catch((err) => console.error(`Couldn't delete the event of quest ${q.id}:`, err.message));
+      setId(null);
+    }
+    return null;
+  }
+
   // no date, or the date has passed: no event (an event that already started is left alone)
   const start = q.session_at ? Date.parse(q.session_at) : null;
   if (!start || start <= Date.now()) {
