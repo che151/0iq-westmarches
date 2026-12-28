@@ -6,7 +6,7 @@ import {
 import { ButtonStyle, button, card, cid, COLORS, line, paginate, row, table, text, view } from '../ui/kit.js';
 import {
   activeChanges, addChange, addShop, changeStock, deleteShop, describeChange, getShop, listShops, recentSales, removeChange,
-  shopStock, SIDE_LABEL, updateShop,
+  nextRestock, shopStock, SIDE_LABEL, updateShop,
 } from '../game/shop.js';
 import { GameError } from '../game/errors.js';
 import { itemTypes, RARITIES, setUnlockedBy } from '../game/catalog.js';
@@ -25,13 +25,13 @@ const toMenu = () => button(cid('admin', 'menu'), '◀ Menu');
 const cap = (t) => t[0].toUpperCase() + t.slice(1);
 const PAGE = 20;
 
-export function shopsAdminView(db, notice = null) {
+export function shopsAdminView(db, clock, notice = null) {
   const shops = listShops(db, { all: true });
   const changes = activeChanges(db);
   const state = { open: () => '🟢 open', locked: (x) => `🔒 ${x.project.name}`, hidden: (x) => `🙈 ${x.project.name}` };
   return view(
     card(COLORS.gold,
-      text(`## 🏪 Shops and prices${notice ? `\n${notice}` : ''}\n-# Set the prices of one item on its card in 📦 Items.`),
+      text(`## 🏪 Shops and prices${notice ? `\n${notice}` : ''}\n-# Set the prices of one item on its card in 📦 Items. Limited stock changes next <t:${Math.floor(nextRestock(new Date(), clock).getTime() / 1000)}:R>.`),
       line(),
       text(shops.map((x) => `**${x.name}** · ${x.items} item${x.items === 1 ? '' : 's'} · ${state[x.state](x)}` +
         `${x.sold_out ? ` · 📭 ${x.sold_out} sold out` : ''}`).join('\n') || '*No shops yet.*'),
@@ -55,13 +55,15 @@ export function shopAdminCard(db, id, page = 0, notice = null) {
       text(`## ${notice ? `${notice}: ` : ''}${x.name}${x.description ? `\n*${x.description}*` : ''}\n` +
         `**Unlocked by:** ${x.project ? x.project.name : 'nothing, always open'}`),
       line(),
-      text(p.items.length ? table(p.items.map((i) => ({ name: i.name, left: i.stock ?? '∞', price: i.price == null ? 'not set' : formatCoins(i.price) })), [
-        { key: 'name', title: 'Item', max: 24 }, { key: 'left', title: 'Left', align: 'right' }, { key: 'price', title: 'Price', align: 'right' }])
+      text(p.items.length ? table(p.items.map((i) => ({ name: i.name, left: i.stock ?? '∞', week: i.stock == null || !i.weekly ? '' : `${i.weekly > 0 ? '+' : ''}${i.weekly}`,
+        max: i.stock == null ? '' : i.max_stock ?? '', price: i.price == null ? 'not set' : formatCoins(i.price) })), [
+        { key: 'name', title: 'Item', max: 20 }, { key: 'left', title: 'Left', align: 'right' }, { key: 'week', title: 'Week', align: 'right' },
+        { key: 'max', title: 'Max', align: 'right' }, { key: 'price', title: 'Price', align: 'right' }])
         : '*Nothing for sale yet.*'),
-      text(`-# ∞ = never runs out. ${x.items} item${x.items === 1 ? '' : 's'}${p.pages > 1 ? ` · page ${p.page + 1}/${p.pages}` : ''}. ` +
+      text(`-# ∞ = never runs out. Week = how much the stock changes every Monday, up to Max. ${x.items} item${x.items === 1 ? '' : 's'}${p.pages > 1 ? ` · page ${p.page + 1}/${p.pages}` : ''}. ` +
         "Items without a price, or still locked by their own project, don't show to players.")),
     row(new StringSelectMenuBuilder().setCustomId(s('unlock', x.id)).setPlaceholder('Unlocked by…').addOptions(projectOptions(db, x.unlocked_by))),
-    p.items.length && row(new StringSelectMenuBuilder().setCustomId(s('one', x.id, p.page)).setPlaceholder('Change how many are left of…')
+    p.items.length && row(new StringSelectMenuBuilder().setCustomId(s('one', x.id, p.page)).setPlaceholder('Change the stock of…')
       .addOptions(p.items.map((i) => ({ label: i.name.slice(0, 100), value: String(i.id), description: i.stock == null ? 'unlimited' : `${i.stock} left` })))),
     p.pages > 1 && row(button(s('open', x.id, p.page - 1), '◀', ButtonStyle.Secondary, p.page === 0),
       button(s('open', x.id, p.page + 1), '▶', ButtonStyle.Secondary, p.page >= p.pages - 1)),
@@ -80,28 +82,34 @@ const shopForm = (id, title, x = null) => form(id, title, [
   ['name', 'Name', { value: x?.name, placeholder: 'The Gilded Anvil', max: 60 }],
   ['description', 'Description (players see it)', { value: x?.description, required: false, long: true, max: 300 }]]);
 
-const stockField = () => new LabelBuilder().setLabel('How many the shop has').setDescription('12 = twelve, +5 = five more, empty = unlimited')
-  .setTextInputComponent(new TextInputBuilder().setCustomId('stock').setStyle(TextInputStyle.Short).setRequired(false).setMaxLength(10));
+const AMOUNTS = {
+  stock: ['How many the shop has', '12 = twelve, +5 = five more, or: unlimited'],
+  weekly: ['Change every Monday', '5 = restocks five, -10 = other customers buy ten, 0 = none'],
+  max: ['Maximum it restocks to', 'A number, or: none'],
+};
+const amount = (key) => new LabelBuilder().setLabel(AMOUNTS[key][0]).setDescription(`${AMOUNTS[key][1]}. Empty = no change.`)
+  .setTextInputComponent(new TextInputBuilder().setCustomId(key).setStyle(TextInputStyle.Short).setRequired(false).setMaxLength(10));
 
 // One item by name, or everything of a type and/or rarity.
 function stockForm(db, x, how) {
   const select = (id, options) => new StringSelectMenuBuilder().setCustomId(id).setRequired(false).setMinValues(0).setMaxValues(1).addOptions(options);
   return new ModalBuilder().setCustomId(s('stockform', x.id, how)).setTitle(`${{ add: 'Add to', del: 'Remove from', set: 'Stock of' }[how]} ${x.name}`.slice(0, 45))
     .addLabelComponents(
-      new LabelBuilder().setLabel('One item').setDescription('Its name. Or leave it empty and pick many below.')
-        .setTextInputComponent(new TextInputBuilder().setCustomId('item').setStyle(TextInputStyle.Short).setRequired(false).setMaxLength(60).setPlaceholder('Iron Ore')),
+      // changing one item's stock is in the dropdown on the card; a form holds 5 fields
+      ...(how === 'set' ? [] : [new LabelBuilder().setLabel('One item').setDescription('Its name. Or leave it empty and pick many below.')
+        .setTextInputComponent(new TextInputBuilder().setCustomId('item').setStyle(TextInputStyle.Short).setRequired(false).setMaxLength(60).setPlaceholder('Iron Ore'))]),
       new LabelBuilder().setLabel('Everything of this type').setStringSelectMenuComponent(
         select('type', itemTypes(db).slice(0, 25).map((t) => ({ label: cap(t), value: t })))),
       new LabelBuilder().setLabel('Only of this rarity').setStringSelectMenuComponent(
         select('rarity', RARITIES.map((r) => ({ label: cap(r), value: r })))),
-      ...(how === 'del' ? [] : [stockField()]),
+      ...(how === 'del' ? [] : how === 'add' ? [amount('stock')] : ['stock', 'weekly', 'max'].map(amount)),
     );
 }
 
 // ---- a new price change, built with dropdowns ------------------------------------------------
 
 const drafts = new Map(); // per person, in memory
-const newDraft = () => ({ side: 'both', category: null, originId: null, days: 7 });
+const newDraft = () => ({ side: 'both', category: null, originId: null, shopId: null, days: 7 });
 const DAYS = [[1, '1 day'], [3, '3 days'], [7, '1 week'], [14, '2 weeks'], [30, '30 days'], [0, 'Until someone ends it']];
 
 function changeView(db, me) {
@@ -110,9 +118,11 @@ function changeView(db, me) {
   const places = listLocations(db);
   const select = (action, placeholder, options) => row(new StringSelectMenuBuilder().setCustomId(s(action)).setPlaceholder(placeholder).addOptions(options));
   const from = places.find((l) => l.id === d.originId)?.name;
+  const shops = listShops(db, { all: true });
+  const shop = shops.find((x) => x.id === d.shopId)?.name;
   return view(
     card(COLORS.gold, text('## 📈 New price change\n' +
-      `**${cap(d.category ?? 'every item')}${from ? ` from ${from}` : ''}**, when ${SIDE_LABEL[d.side]}, ` +
+      `**${cap(d.category ?? 'every item')}${from ? ` from ${from}` : ''}** ${shop ? `at **${shop}**` : 'in every shop'}, when ${SIDE_LABEL[d.side]}, ` +
       `${d.days ? `for ${DAYS.find(([n]) => n === d.days)[1]}` : 'until someone ends it'}.\n` +
       '-# It goes on top of the normal prices, which come back when it ends. Several changes add up. ' +
       'A shop never pays more for something than it charges.')),
@@ -120,6 +130,8 @@ function changeView(db, me) {
       ...itemTypes(db).slice(0, 24).map((t) => ({ label: cap(t), value: t, default: t === d.category }))]),
     select('chfrom', 'From where…', [{ label: 'From anywhere', value: '0', default: d.originId == null },
       ...places.slice(0, 24).map((l) => ({ label: `From ${'· '.repeat(l.depth)}${l.name}`.slice(0, 100), value: String(l.id), default: l.id === d.originId }))]),
+    select('chshop', 'In which shop…', [{ label: 'In every shop', value: '0', default: d.shopId == null },
+      ...shops.slice(0, 24).map((x) => ({ label: `At ${x.name}`.slice(0, 100), value: String(x.id), default: x.id === d.shopId }))]),
     select('chside', 'Which price…', [['both', 'Buying and selling'], ['buy', 'Only buying (what players pay)'], ['sell', 'Only selling (what players get)']]
       .map(([value, label]) => ({ value, label, default: value === d.side }))),
     select('chdays', 'How long…', DAYS.map(([n, label]) => ({ label, value: String(n), default: n === d.days }))),
@@ -129,17 +141,21 @@ function changeView(db, me) {
 }
 
 export async function shopsWidget(interaction, ctx) {
-  const { db, config, announce } = ctx;
+  const { db, config, announce, clock } = ctx;
   requireDm(interaction, config);
   const [, , action, arg, extra] = interaction.customId.split(':');
   const me = interaction.user.id;
   const fromPanel = !interaction.message?.flags?.has?.(64);
   const show = (v) => (fromPanel ? interaction.reply(v) : interaction.update(v));
   const f = (k) => interaction.fields.getTextInputValue(k);
+  const f2 = (k) => f(k).trim();
   const log = (what, details) => logAction(db, me, what, { details });
 
+  const amounts = (how) => ({ del: {}, add: { stock: f2('stock') }, set: { stock: f2('stock'), weekly: f2('weekly'), max: f2('max') } }[how]);
+  const amountText = (how) => Object.entries(amounts(how)).filter(([, v]) => v).map(([k, v]) => `${k} ${v}`).join(', ');
+
   switch (action) {
-    case 'home': return show(shopsAdminView(db));
+    case 'home': return show(shopsAdminView(db, clock));
     case 'pick': return show(shopAdminCard(db, interaction.values[0]));
     case 'open': return show(shopAdminCard(db, arg, extra));
     case 'sales': {
@@ -170,21 +186,23 @@ export async function shopsWidget(interaction, ctx) {
     case 'stock': return interaction.showModal(stockForm(db, getShop(db, arg), extra));
     case 'stockform': {
       const pick = (k) => interaction.fields.getStringSelectValues(k)[0] ?? null;
-      const n = changeStock(db, arg, extra, { stock: extra === 'del' ? '' : f('stock'), itemId: f('item').trim() ? findItem(db, f('item')).id : null, category: pick('type'), rarity: pick('rarity') });
-      log('shop stock', `${getShop(db, arg).name}: ${{ add: `+${n}`, del: `-${n}`, set: `${n} items now ${f('stock').trim() || 'unlimited'}` }[extra]}`);
+      const n = changeStock(db, arg, extra, { ...amounts(extra), itemId: extra !== 'set' && f('item').trim() ? findItem(db, f('item')).id : null, category: pick('type'), rarity: pick('rarity') });
+      log('shop stock', `${getShop(db, arg).name}: ${{ add: `+${n}`, del: `-${n}`, set: `${n} items, ${amountText(extra)}` }[extra]}`);
       return show(shopAdminCard(db, arg, 0, `${{ add: '➕ Added', del: '➖ Removed', set: '📦 Changed' }[extra]} ${n}`));
     }
     case 'one': {
       const i = shopStock(db, arg, { all: true }).find((r) => r.id === Number(interaction.values[0]));
       if (!i) throw new GameError("That item isn't in the shop any more.");
       return interaction.showModal(form(s('oneform', arg, `${i.id}-${extra}`), `Stock of ${i.name}`, [
-        ['stock', 'How many (+5 adds, empty = unlimited)', { value: i.stock, required: false, max: 10 }]]));
+        ['stock', 'Left now (+5 adds, or: unlimited)', { value: i.stock ?? 'unlimited', required: false, max: 10 }],
+        ['weekly', 'Change every Monday (5, -10, 0 = none)', { value: i.weekly, required: false, max: 8 }],
+        ['max', 'Maximum it restocks to (or: none)', { value: i.max_stock ?? 'none', required: false, max: 8 }]]));
     }
     case 'oneform': {
       const [itemId, page] = extra.split('-');
-      changeStock(db, arg, 'set', { itemId, stock: f('stock') });
+      changeStock(db, arg, 'set', { itemId, ...amounts('set') });
       const i = shopStock(db, arg, { all: true }).find((r) => r.id === Number(itemId));
-      log('shop stock', `${getShop(db, arg).name}: ${i?.name} ${i?.stock ?? 'unlimited'}`);
+      log('shop stock', `${getShop(db, arg).name}: ${i?.name}, ${amountText('set')}`);
       return show(shopAdminCard(db, arg, page, `📦 ${i?.name}: ${i?.stock ?? 'unlimited'}`));
     }
     case 'del': {
@@ -195,14 +213,14 @@ export async function shopsWidget(interaction, ctx) {
     case 'delyes': {
       const x = deleteShop(db, arg);
       log('shop delete', x.name);
-      return show(shopsAdminView(db, `🗑️ Deleted **${x.name}**.`));
+      return show(shopsAdminView(db, clock, `🗑️ Deleted **${x.name}**.`));
     }
 
     case 'change': drafts.delete(me); return show(changeView(db, me));
-    case 'chtype': case 'chfrom': case 'chside': case 'chdays': {
+    case 'chtype': case 'chfrom': case 'chshop': case 'chside': case 'chdays': {
       const v = interaction.values[0];
       const d = drafts.get(me) ?? newDraft();
-      drafts.set(me, { ...d, ...{ chtype: { category: v === '*' ? null : v }, chfrom: { originId: Number(v) || null },
+      drafts.set(me, { ...d, ...{ chtype: { category: v === '*' ? null : v }, chfrom: { originId: Number(v) || null }, chshop: { shopId: Number(v) || null },
         chside: { side: v }, chdays: { days: Number(v) } }[action] });
       return show(changeView(db, me));
     }
@@ -214,14 +232,14 @@ export async function shopsWidget(interaction, ctx) {
       const c = addChange(db, me, { ...(drafts.get(me) ?? newDraft()), percent: f('percent'), reason: f('reason') });
       drafts.delete(me);
       log('price change', describeChange(c));
-      await show(shopsAdminView(db, `✅ ${describeChange(c)}.`));
+      await show(shopsAdminView(db, clock, `✅ ${describeChange(c)}.`));
       if (arg === 'tell') await announce(interaction.channelId, { content: `🏪 **Shop prices changed**\n${changeLines([c])}` });
       return undefined;
     }
     case 'chdel': {
       const c = removeChange(db, interaction.values[0]);
       log('price change end', describeChange(c));
-      return show(shopsAdminView(db, `✅ Ended: ${describeChange(c)}.`));
+      return show(shopsAdminView(db, clock, `✅ Ended: ${describeChange(c)}.`));
     }
     default:
   }

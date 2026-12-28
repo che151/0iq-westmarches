@@ -5,11 +5,8 @@ import { ChannelType, UserSelectMenuBuilder } from 'discord.js';
 import {
   chatPlayers, closeChat, GRACE_HOURS, getChat, IDLE_HOURS, idleChats, insideIds, KIND, markActive, markWarned, MESSAGE_TYPES,
 } from './game/chats.js';
-import { getDeal } from './game/shop.js';
-import { formatCoins } from './game/money.js';
-import { showQty } from './game/staff.js';
 import { category, fetchRoom, getGuild, inTurn, overwrites, slug, why } from './rooms.js';
-import { ButtonStyle, button, card, cid, COLORS, line, open, row, text, view } from './ui/kit.js';
+import { ButtonStyle, button, card, cid, COLORS, line, row, text, view } from './ui/kit.js';
 
 export const chatId = (action, ...args) => cid('chat', action, ...args);
 const quote = (t) => t.split('\n').map((l) => `> ${l}`).join('\n');
@@ -188,13 +185,6 @@ export const doneMessage = (c) => ({ content: `🏁 <@${c.dm_id}>, the players a
 components: [row(button(chatId('closeyes', c.id), '✅ Close and delete', ButtonStyle.Danger), button(chatId('back', c.id), '↩️ Bring them back'))] });
 const idleMessage = (c, t) => ({ content: `💤 ${c.dm_id ? `<@${c.dm_id}>, n` : 'N'}obody has written here for ${IDLE_HOURS} hours. Close it, or this channel gets deleted <t:${t}:R> unless someone writes.`,
   components: [row(button(chatId('closeyes', c.id), '✅ Close and delete', ButtonStyle.Danger), button(chatId('keep', c.id), '⏳ Keep it open'))] });
-
-export const dealText = (d) => `${d.side === 'buy' ? 'You buy' : 'You sell'} **${d.items.map((i) => showQty(i, i.qty)).join(', ')}** for **${formatCoins(d.total)}**`;
-export function dealMessage(db, id) {
-  const d = getDeal(db, id);
-  return { content: `🤝 <@${d.discord_id}>, a deal just for you: ${dealText(d)}. It's good until <t:${Math.floor(Date.parse(d.expires_at) / 1000)}:f>, also from 🏪 Shop.`.slice(0, 2000),
-    components: [row(button(chatId('deal', d.id, 'yes'), '✅ Accept', ButtonStyle.Success), button(chatId('deal', d.id, 'no'), '❌ No deal'), open('shop'))] };
-}
 
 // ---- once a minute ---------------------------------------------------------------------
 

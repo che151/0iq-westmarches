@@ -54,6 +54,7 @@ export function menuView({ admin = false, panel = false } = {}) {
         button(m('pick', 'player'), '🧑 Player card', ButtonStyle.Primary),
         button(m('pick', 'give'), '🎁 Give', ButtonStyle.Success),
         button(m('pick', 'take'), '➖ Take', ButtonStyle.Danger),
+        button(cid('trade', 'dmhome'), '🤝 Trade'),
         button(m('pick', 'contribs'), '↩️ Hub contributions'),
       ),
       text('**📜 Quests, discoveries, conversations and the log**'),
@@ -77,7 +78,6 @@ export function menuView({ admin = false, panel = false } = {}) {
         button(cid('admin', 'g', 'home'), '🌿 Gathering'),
         button(cid('admin', 'w', 'home'), '🗺️ World'),
       ),
-      showAdmin && line(),
       showAdmin && text('**👑 Admin**'),
       showAdmin && row(
         button(m('hub'), '🏦 Hub fund'),

@@ -7,16 +7,16 @@ import {
   answerInvite, approveInvite, askShop, chatPlayers, chatsOf, closeChat, getChat, invite, listDefaults, markActive,
   MESSAGE_TYPES, openChats, playerDone, removePlayer, reopen, requireLive, stopDefault, takeAll, takeChat, writeLetter,
 } from '../game/chats.js';
-import { acceptDeal, addDeal, declineDeal, openShop, sellable, shopStock } from '../game/shop.js';
+import { openShop } from '../game/shop.js';
 import {
-  askApproval, chatId, chatTitle, dealMessage, dealText, deleteRoom, doneMessage, invitation, inviteButtons, playersText,
+  askApproval, chatId, chatTitle, deleteRoom, doneMessage, invitation, inviteButtons, playersText,
   postRequest, refreshPost, sayInChat, syncChat, tellUser,
 } from '../chatRooms.js';
 import { GameError } from '../game/errors.js';
 import { getPlayer, requirePlayer } from '../game/players.js';
 import { logAction, showQty } from '../game/staff.js';
 import { ButtonStyle, button, card, cid, COLORS, line, note, open, row, text, view } from '../ui/kit.js';
-import { addMode, clearPicked, pickedItems, pickerWidget } from './picker.js';
+import { pickedItems } from './picker.js';
 import { form } from './staff-ui.js';
 import { isAdmin, isDm, requireDm } from './util.js';
 
@@ -100,37 +100,13 @@ export function chatCard(db, id, me, notice = null) {
     shop && row(
       c.shop_id && button(chatId('allshop', c.id), '🏪 Take all from this shop'),
       button(chatId('allplayer', c.id), '🧑 Take all from this player')),
-    shop && c.room_id && c.status === 'open' && row(
-      button(chatId('pk', 'open', 'dealbuy', c.id), '🤝 Deal: they buy', ButtonStyle.Primary),
-      button(chatId('pk', 'open', 'dealsell', c.id), '🤝 Deal: they sell', ButtonStyle.Primary)),
+    c.room_id && c.status === 'open' && row(button(cid('trade', 'dmchat', c.id), '🤝 Propose a trade', ButtonStyle.Primary)),
     c.room_id && c.status === 'open' && row(new UserSelectMenuBuilder().setCustomId(chatId('add', c.id)).setPlaceholder('Add a player, or bring one back…')),
     c.room_id && c.status === 'open' && inside.length > 0 && row(new StringSelectMenuBuilder().setCustomId(chatId('remove', c.id)).setPlaceholder('Take a player out…')
       .addOptions(inside.slice(0, 25).map((p) => ({ label: p.name.slice(0, 100), value: p.discord_id })))),
     c.dm_id && row(new UserSelectMenuBuilder().setCustomId(chatId('hand', c.id)).setPlaceholder('Hand it to another DM…')),
   );
 }
-
-// Deals: pick the items, then one price for all of it.
-const dealMode = (side, extra) => ({ ns: 'chat', role: 'dm', noGold: true, verb: '🤝 Set the price',
-  title: (id, db) => `🤝 ${side === 'buy' ? 'Sell to' : 'Buy from'} ${getChat(db, id).player_name}`,
-  check: (interaction, { db }, id) => { if (requireLive(db, id).status !== 'open') throw new GameError('The players are done with that conversation.'); },
-  reason: { title: 'One price for all of it', label: 'How much', required: true, placeholder: '25 gp, or 3 gp 5 sp' },
-  back: (id) => button(chatId('mine', id), '◀ Back'),
-  finish: async (interaction, ctx, { dest, items, reason }) => {
-    const { db } = ctx;
-    const c = requireLive(db, dest);
-    const d = addDeal(db, interaction.user.id, { chatId: c.id, shopId: c.shop_id, playerId: c.player_id, side, items, price: reason });
-    clearPicked(interaction.user.id, `deal${side}`, dest);
-    logAction(db, interaction.user.id, 'deal', { target: d.discord_id, details: `${dealText(d).replace(/\*\*/g, '')}${d.shop_name ? ` (${d.shop_name})` : ''}` });
-    await interaction.update(chatCard(db, c.id, interaction.user.id, '🤝 Deal sent. They can accept it in the channel or in 🏪 Shop.'));
-    if (!await sayInChat(interaction.client, ctx, c.id, dealMessage(db, d.id), [d.discord_id])) await tellUser(interaction.client, d.discord_id, dealMessage(db, d.id));
-  }, ...extra });
-addMode('dealbuy', dealMode('buy', { color: COLORS.green, unlimited: true, price: true,
-  rows: (db, me, id) => { const c = requireLive(db, id); return c.shop_id ? shopStock(db, c.shop_id).map((i) => ({ ...i, have: i.stock })) : []; },
-  hint: "The shop's items at today's prices, for one. Next you set one price for the whole list.", empty: 'This shop has nothing for sale right now.' }));
-addMode('dealsell', dealMode('sell', { color: COLORS.gold, price: true,
-  rows: (db, me, id) => sellable(db, getChat(db, id).player_discord),
-  hint: 'What the player has, at what the shops normally pay for one. Next you set one price for the whole list.', empty: 'They have nothing the shops want.' }));
 
 // ---- writing to a player ------------------------------------------------------------------
 
@@ -194,7 +170,7 @@ export async function execute(interaction, { db }) {
   await interaction.reply(chatsView(db, interaction.user.id));
 }
 
-const PLAYER_ACTIONS = new Set(['open', 'talk', 'ask', 'askform', 'withdraw', 'yes', 'no', 'invite', 'done', 'doneyes', 'deal']);
+const PLAYER_ACTIONS = new Set(['open', 'talk', 'ask', 'askform', 'withdraw', 'yes', 'no', 'invite', 'done', 'doneyes']);
 
 export async function handleWidget(interaction, ctx) {
   const { db, config } = ctx;
@@ -274,25 +250,11 @@ export async function handleWidget(interaction, ctx) {
       } else if (c.status === 'open') await sayInChat(client, ctx, c.id, { content: `👋 <@${me}> left the conversation.` });
       return problem ? interaction.followUp(view(card(COLORS.red, text(problem)))) : undefined;
     }
-    case 'deal': {
-      const yes = extra === 'yes';
-      const d = yes ? acceptDeal(db, arg, me) : declineDeal(db, arg, me, { staff });
-      const result = yes ? `✅ Deal done with <@${d.discord_id}>: ${dealText(d).replace('You', 'they')}.` : `❌ No deal: ${dealText(d).replace('You', 'they')}.`;
-      // the message with the buttons changes, so nobody presses them again
-      if (interaction.message?.flags?.has?.(64)) {
-        const { shopsView } = await import('./shop.js');
-        await interaction.update(shopsView(db, me, yes ? `✅ Deal done: ${dealText(d)}.` : '❌ Deal refused.'));
-        if (d.chat_id) await sayInChat(client, ctx, d.chat_id, { content: result });
-        return undefined;
-      }
-      return interaction.update({ content: result.slice(0, 2000), components: [], allowedMentions: { parse: [] } });
-    }
 
     // ---- DMs
     case 'staff': return show(staffView(db, { me, admin }));
     case 'pick': return show(chatCard(db, interaction.values[0], me));
-    case 'card': case 'mine': return show(chatCard(db, arg, me));
-    case 'pk': return pickerWidget(interaction, ctx);
+    case 'card': return show(chatCard(db, arg, me));
     case 'take': {
       const before = getChat(db, arg);
       const c = takeChat(db, arg, me, { from: extra });

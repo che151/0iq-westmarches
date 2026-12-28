@@ -343,9 +343,11 @@ export const migrations = [
   },
   {
     version: 17,
-    name: 'limited stock, conversations and deals',
+    name: 'limited stock, conversations and trades with DMs',
     sql: `
       ALTER TABLE shop_items ADD COLUMN stock INTEGER CHECK (stock >= 0);  -- how many are left; NULL = unlimited, 0 = sold out
+      ALTER TABLE shop_items ADD COLUMN weekly INTEGER NOT NULL DEFAULT 0;  -- every Monday the stock changes by this: +5 restocks, -10 other customers buy
+      ALTER TABLE shop_items ADD COLUMN max_stock INTEGER CHECK (max_stock >= 0);  -- the weekly change never fills it above this; NULL = no maximum
 
       CREATE TABLE chats (                  -- a private in-character conversation between players and a DM
         id           INTEGER PRIMARY KEY,
@@ -383,23 +385,43 @@ export const migrations = [
         player_id INTEGER UNIQUE REFERENCES players(id),
         CHECK ((shop_id IS NULL) != (player_id IS NULL))
       );
-      CREATE TABLE deals (                  -- a one-time price a DM agreed with a player
-        id         INTEGER PRIMARY KEY,
-        chat_id    INTEGER REFERENCES chats(id) ON DELETE SET NULL,
-        shop_id    INTEGER REFERENCES shops(id) ON DELETE CASCADE,
-        player_id  INTEGER NOT NULL REFERENCES players(id),
-        side       TEXT NOT NULL CHECK (side IN ('buy','sell')),   -- what the player does
-        total      INTEGER NOT NULL CHECK (total > 0),             -- copper, for all of it
-        status     TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','accepted','declined')),
-        created_by TEXT NOT NULL,
-        expires_at TEXT NOT NULL            -- ISO
+      ALTER TABLE price_changes ADD COLUMN shop_id INTEGER REFERENCES shops(id) ON DELETE CASCADE;  -- only in this shop; NULL = in all
+
+      CREATE TABLE restocks (               -- the weekly change was made for the week starting that Monday
+        week    TEXT PRIMARY KEY,           -- 'YYYY-MM-DD'
+        changed INTEGER NOT NULL            -- how many items' stock moved
       );
-      CREATE TABLE deal_items (
-        deal_id INTEGER NOT NULL REFERENCES deals(id) ON DELETE CASCADE,
-        item_id INTEGER NOT NULL REFERENCES items(id),
-        qty     INTEGER NOT NULL CHECK (qty > 0),
-        PRIMARY KEY (deal_id, item_id)
-      );`,
+
+      -- trades can also come from a DM, who has no inventory, for a shop or not. The table is made again
+      -- because a column can't become optional.
+      CREATE TABLE new_trades (
+        id         INTEGER PRIMARY KEY,
+        from_id    INTEGER REFERENCES players(id),   -- the player who offers, or…
+        dm_id      TEXT,                             -- …the Discord id of the DM who does
+        to_id      INTEGER NOT NULL REFERENCES players(id),
+        shop_id    INTEGER REFERENCES shops(id) ON DELETE SET NULL,  -- a DM's trade that moves this shop's stock
+        chat_id    INTEGER REFERENCES chats(id) ON DELETE SET NULL,  -- the conversation it was agreed in
+        status     TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','accepted','declined','cancelled','expired')),
+        note       TEXT,
+        created_at TEXT NOT NULL,           -- ISO
+        ended_at   TEXT,                    -- ISO
+        CHECK ((from_id IS NULL) != (dm_id IS NULL))
+      );
+      INSERT INTO new_trades (id, from_id, to_id, status, note, created_at, ended_at)
+        SELECT id, from_id, to_id, status, note, created_at, ended_at FROM trades;
+      CREATE TABLE new_trade_items (
+        trade_id INTEGER NOT NULL REFERENCES new_trades(id) ON DELETE CASCADE,
+        side     TEXT NOT NULL CHECK (side IN ('give','want')),  -- seen by whoever made the offer
+        item_id  INTEGER NOT NULL REFERENCES items(id),
+        qty      INTEGER NOT NULL CHECK (qty > 0),
+        PRIMARY KEY (trade_id, side, item_id)
+      );
+      INSERT INTO new_trade_items SELECT trade_id, side, item_id, qty FROM trade_items;
+      DROP TABLE trade_items;
+      DROP TABLE trades;
+      ALTER TABLE new_trades RENAME TO trades;
+      ALTER TABLE new_trade_items RENAME TO trade_items;
+      CREATE INDEX trades_open ON trades(status, to_id);`,
   },
 ];
 

@@ -1,4 +1,4 @@
-// Limited stock, deals, and conversations in character: shop requests, letters, invitations, closing.
+// Limited stock and its weekly change, prices of one shop, trades with DMs, and conversations in character: shop requests, letters, invitations, closing.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ChannelType, PermissionFlagsBits } from 'discord.js';
@@ -6,11 +6,13 @@ import { context, freshDb, press } from './helpers.js';
 import { registerPlayer } from '../src/game/players.js';
 import { banPlayer } from '../src/game/staff.js';
 import { dmGive, findItem, getInventory } from '../src/game/inventory.js';
-import { acceptDeal, addDeal, buy, changeStock, dealsOf, listShops, readStock, shopStock } from '../src/game/shop.js';
+import { addChange, addShop, buy, changeStock, listShops, nextRestock, pricer, readStock, sell, shopStock, weeklyRestock } from '../src/game/shop.js';
+import { acceptTrade, closeTrade, offerDmTrade, openDmTrades, tradesOf } from '../src/game/trades.js';
 import { askShop, getChat, insideIds, invite, markActive, openChats, playerDone, takeAll, takeChat } from '../src/game/chats.js';
 import { chatTick } from '../src/chatRooms.js';
 import * as chat from '../src/commands/chat.js';
 import * as shopCommand from '../src/commands/shop.js';
+import * as trade from '../src/commands/trade.js';
 import * as admin from '../src/commands/admin.js';
 
 const HOUR = 3600000;
@@ -86,41 +88,116 @@ test('stock runs out, DMs fill it up, and unlimited stays unlimited', async (t) 
   assert.match(v.text, /Left/);
   v = await press(admin, ctx, `admin:s:one:${store.id}:0`, { ...staff, values: [String(log.id)] });
   assert.equal(v.kind, 'modal');
-  v = await press(admin, ctx, `admin:s:oneform:${store.id}:${log.id}-0`, { ...staff, fields: { stock: '+5' } });
+  v = await press(admin, ctx, `admin:s:oneform:${store.id}:${log.id}-0`, { ...staff, fields: { stock: '+5', weekly: '5', max: '12' } });
   assert.match(v.text, /Log: 5/);
+  assert.match((await press(admin, ctx, `admin:s:open:${store.id}:1`, staff)).text, /Log +5 +\+5 +12/);
   await press(admin, ctx, `admin:s:stock:${store.id}:set`, staff);
   await press(admin, ctx, `admin:s:stockform:${store.id}:set`, { ...staff, fields: { stock: '9' }, selects: { type: ['herb'] } });
   const left = (name) => shopStock(db, store.id).find((i) => i.name === name).stock;
   assert.deepEqual([left('Log'), left('Greenleaf')], [5, 9]);
-  changeStock(db, store.id, 'set', { itemId: log.id, stock: '' });
+  changeStock(db, store.id, 'set', { itemId: log.id, stock: 'unlimited' });
   changeStock(db, store.id, 'set', { itemId: log.id, stock: '+5' });
   assert.equal(left('Log'), null);
-  assert.deepEqual([readStock('-1'), readStock('+2'), readStock('0')], [{ to: null }, { more: 2 }, { to: 0 }]);
-  assert.throws(() => readStock('some'), /how many there are/);
+  assert.deepEqual(readStock({ stock: '-1', weekly: '-10', max: 'none' }), { stock: null, weekly: -10, max: null });
+  assert.deepEqual(readStock({ stock: '+2' }), { more: 2 });
+  assert.throws(() => readStock({ stock: 'some' }), /how many there are/);
+  assert.throws(() => changeStock(db, store.id, 'set', { itemId: log.id }), /what to change/);
 });
 
-test('deals: one price for the lot, once, within the stock', (t) => {
+test('every Monday at the reset the stock moves by its weekly change, up to the maximum', (t) => {
   const { db, store } = setup(t);
-  const [log, leaf] = [item(db, 'Log'), item(db, 'Greenleaf')];
-  const player = db.prepare("SELECT id FROM players WHERE discord_id = '1'").get().id;
-  changeStock(db, store.id, 'set', { itemId: log.id, stock: '2' });
-  const deal = (side, items, price) => addDeal(db, 'dm1', { shopId: store.id, playerId: player, side, items, price });
-  const d = deal('buy', [[log.id, 3], [leaf.id, 1]], '5 gp');
-  assert.throws(() => acceptDeal(db, d.id, '1'), /costs 5 gp, and you have 0 gp/);
+  const clock = { timezone: 'Europe/Madrid', resetHour: 7 };
+  const set = (name, o) => changeStock(db, store.id, 'set', { itemId: item(db, name).id, ...o });
+  const left = (...names) => names.map((n) => shopStock(db, store.id).find((i) => i.name === n).stock);
+  set('Log', { stock: 3, weekly: 5, max: 10 }); // the user's example: 3, 8, 10
+  set('Coal', { stock: 25, weekly: -10 });
+  set('Chalk', { stock: 20, weekly: 5, max: 10 }); // more than the maximum isn't thrown away
+  set('Flint', { weekly: 5 }); // unlimited
+  const at = (iso) => weeklyRestock(db, { now: new Date(iso), ...clock });
+  assert.equal(at('2027-01-06T12:00:00Z'), null); // a Wednesday: only starts counting
+  assert.equal(at('2027-01-11T05:59:00Z'), null); // Monday 06:59 in Madrid
+  assert.equal(at('2027-01-11T06:00:00Z'), 2);
+  assert.deepEqual(left('Log', 'Coal', 'Chalk', 'Flint'), [8, 15, 20, null]);
+  assert.equal(at('2027-01-11T06:01:00Z'), null); // once
+  at('2027-02-01T12:00:00Z'); // the bot was off for two Mondays: all three count
+  assert.deepEqual(left('Log', 'Coal'), [10, 0]);
+  assert.equal(nextRestock(new Date('2027-01-11T06:00:00Z'), clock).toISOString(), '2027-01-18T06:00:00.000Z');
+  assert.equal(nextRestock(new Date('2027-01-11T05:00:00Z'), clock).toISOString(), '2027-01-11T06:00:00.000Z');
+});
+
+test('prices can change in one shop only, and never make free money between shops', async (t) => {
+  const { db, ctx, store } = setup(t);
+  const log = item(db, 'Log');
+  const other = addShop(db, { name: 'Black Market' });
+  changeStock(db, other.id, 'add', { itemId: log.id, stock: '4' });
+  const staff = { user: 'dm1', role: 'DM' };
+  await press(admin, ctx, 'admin:s:change', staff);
+  let v = await press(admin, ctx, 'admin:s:chshop', { ...staff, values: [String(other.id)] });
+  assert.match(v.text, /at \*\*Black Market\*\*/);
+  v = await press(admin, ctx, 'admin:s:chsave:quiet', { ...staff, fields: { percent: '50' } });
+  assert.match(v.text, /Everything at Black Market: buying and selling \+50%/);
+  const at = (s) => pricer(db)(log, s.id);
+  assert.deepEqual([at(store), at(other)], [{ buy: 300, sell: 120 }, { buy: 450, sell: 180 }]);
+  dmGive(db, '1', 'Log', '2');
+  assert.equal(sell(db, '1', other.id, [[log.id, 2]]).total, 360);
+  assert.equal(shopStock(db, other.id)[0].stock, 6); // on its shelf now
+  addChange(db, 'dm1', { side: 'buy', percent: -90, shopId: store.id });
+  assert.deepEqual(at(store), { buy: 30, sell: 30 });
+  assert.equal(at(other).sell, 30); // or players would buy in one shop to sell in the other
+  v = await press(shopCommand, ctx, 'shop:sellto', { user: '1', values: [String(other.id)] });
+  assert.match(v.text, /Sell to Black Market/);
+});
+
+test('DMs trade without an inventory; with a shop, its stock follows', async (t) => {
+  const { db, server, ctx, store } = setup(t);
+  const [log, coal, coins, leaf] = ['Log', 'Coal', 'Coins', 'Greenleaf'].map((n) => item(db, n).id);
+  changeStock(db, store.id, 'set', { itemId: log, stock: '2' });
+  changeStock(db, store.id, 'set', { itemId: coal, stock: '0' });
+  const stock = (id) => shopStock(db, store.id).find((i) => i.id === id).stock;
+  assert.throws(() => offerDmTrade(db, 'dm1', '1', { give: [[log, 3]], want: [[coins, 500]], shopId: store.id }), /only has 2 Log/);
+  assert.throws(() => offerDmTrade(db, '1', '1', { give: [[log, 1]] }), /with yourself/);
+  const o = offerDmTrade(db, 'dm1', '1', { give: [[log, 2], [leaf, 1]], want: [[coins, 500], [coal, 3]], shopId: store.id });
+  assert.throws(() => acceptTrade(db, o.id, '1'), /You don't have 5 gp, 3 Coal/);
   dmGive(db, '1', 'gold', '7');
-  assert.throws(() => acceptDeal(db, d.id, '1'), /only has 2 Log/);
-  assert.deepEqual([getInventory(db, '1').coins, has(db, '1', 'Greenleaf')], [700, 0]);
-  changeStock(db, store.id, 'set', { itemId: log.id, stock: '+1' });
-  assert.throws(() => acceptDeal(db, d.id, '2'), /isn't for you/);
-  acceptDeal(db, d.id, '1');
-  assert.throws(() => acceptDeal(db, d.id, '1'), /already accepted/);
-  assert.deepEqual([getInventory(db, '1').coins, has(db, '1', 'Log'), shopStock(db, store.id).find((i) => i.name === 'Log').stock], [200, 3, 0]);
-  assert.equal(db.prepare('SELECT sum(total) AS n FROM shop_sales').get().n, 500);
-  acceptDeal(db, deal('sell', [[log.id, 3]], '20 gp').id, '1');
-  assert.deepEqual([getInventory(db, '1').coins, has(db, '1', 'Log')], [2200, 0]);
-  const old = deal('sell', [[leaf.id, 1]], '9 gp');
-  assert.equal(dealsOf(db, '1').length, 1);
-  assert.throws(() => acceptDeal(db, old.id, '1', new Date(Date.now() + 8 * 24 * HOUR)), /expired/);
+  dmGive(db, '1', 'Coal', '3');
+  assert.throws(() => acceptTrade(db, o.id, '2'), /isn't for you/);
+  acceptTrade(db, o.id, '1');
+  assert.deepEqual([getInventory(db, '1').coins, has(db, '1', 'Log'), has(db, '1', 'Coal'), stock(log), stock(coal)], [200, 2, 0, 0, 3]);
+  // sold out between the offer and the answer: nothing moves
+  const late = offerDmTrade(db, 'dm1', '1', { give: [[coal, 3]], want: [[coins, 100]], shopId: store.id });
+  changeStock(db, store.id, 'set', { itemId: coal, stock: '1' });
+  assert.throws(() => acceptTrade(db, late.id, '1'), /only has 1 Coal/);
+  assert.equal(getInventory(db, '1').coins, 200);
+  assert.equal(closeTrade(db, late.id, 'dm2', new Date(), { staff: true }).status, 'cancelled');
+
+  // the wizard, without a shop
+  const go = (id, o = {}) => press(trade, ctx, `trade:${id}`, { user: 'dm1', role: 'DM', client: server.client, ...o });
+  await assert.rejects(go('dmhome', { role: null }), /Only DMs/);
+  await assert.rejects(go(`dmsendform:1`, { role: null }), /Only DMs/);
+  await go('dmhome');
+  await go('dmwith', { values: ['1'] });
+  await go('pk:open:dgive:1');
+  await assert.rejects(go('pk:open:dgive:1', { role: null }), /Only DMs/);
+  await go(`pk:qty:dgive:1:${log}`, { fields: { [`q${log}`]: '9' } });
+  let v = await go('pk:go:dgive:1');
+  assert.match(v.text, /They get:\*\* 9 Log[\s\S]*no shop[\s\S]*usually pay 27 gp/);
+  v = await go('dmshop:1', { values: [String(store.id)] });
+  assert.match(v.text, /the shop has 0/);
+  await go('dmshop:1', { values: ['0'] });
+  await go('pk:goldform:dwant:1', { fields: { amount: '2 gp' } });
+  await go('dmsendform:1');
+  const [w] = openDmTrades(db);
+  assert.match(server.dms.at(-1)[1], /<@1>, <@dm1> offers you a trade: you give \*\*2 gp\*\*, you get \*\*9 Log/);
+  assert.equal(tradesOf(db, '1').incoming.length, 1);
+  v = await press(trade, ctx, 'trade:open', { user: '1' });
+  assert.match(v.text, /Offers for you[\s\S]*9 Log/);
+  await press(trade, ctx, `trade:yes:${w.id}`, { user: '1', client: server.client });
+  assert.deepEqual([getInventory(db, '1').coins, has(db, '1', 'Log'), stock(log)], [0, 11, 0]);
+  // asking for nothing gives it right away
+  await go('dmwith', { values: ['2'] });
+  await go('pk:goldform:dgive:2', { fields: { amount: '1 gp' } });
+  await go('dmsendform:2');
+  assert.equal(getInventory(db, '2').coins, 100);
 });
 
 test('haggling: from the shop to a request, a private channel, a deal and the end', async (t) => {
@@ -150,18 +227,18 @@ test('haggling: from the shop to a request, a private channel, a deal and the en
 
   const log = item(db, 'Log');
   v = await dm(`card:${id}`);
-  await dm(`pk:open:dealbuy:${id}`);
-  await dm(`pk:qty:dealbuy:${id}:${log.id}`, { fields: { [`q${log.id}`]: '10' } });
-  v = await dm(`pk:go:dealbuy:${id}`);
-  assert.equal(v.kind, 'modal');
-  await dm(`pk:goform:dealbuy:${id}`, { fields: { reason: '12 gp' } });
-  const [d] = dealsOf(db, '1');
-  assert.match(room(id).said.at(-1).content, /10 Log.*12 gp/);
-  v = await press(shopCommand, ctx, 'shop:home', { user: '1' });
-  assert.match(v.text, /A deal just for you at General Store/);
-  await assert.rejects(go(`deal:${d.id}:yes`, { user: '2' }), /isn't for you/);
-  v = await go(`deal:${d.id}:yes`, { user: '1', publicMessage: true });
-  assert.match(v.text, /they buy \*\*10 Log/);
+  assert.ok(v.ids.includes(`trade:dmchat:${id}`));
+  const tr = (x, o = {}) => press(trade, ctx, `trade:${x}`, { client: server.client, user: 'dm1', role: 'DM', ...o });
+  v = await tr(`dmchat:${id}`); // one player in it, and the shop is filled in
+  assert.match(v.text, /Trade with <@1>[\s\S]*General Store/);
+  await tr(`pk:qty:dgive:1:${log.id}`, { fields: { [`q${log.id}`]: '10' } });
+  await tr('pk:goldform:dwant:1', { fields: { amount: '12 gp' } });
+  await tr('dmsendform:1', { fields: { note: 'Do not tell anyone' } });
+  assert.match(room(id).said.at(-1).content, /<@1>, \*\*General Store\*\* offers you a trade: you give \*\*12 gp\*\*, you get \*\*10 Log\*\*\.\n\*Do not/);
+  const [offer] = openDmTrades(db);
+  await assert.rejects(tr(`yes:${offer.id}`, { user: '2', publicMessage: true }), /isn't for you/);
+  v = await tr(`yes:${offer.id}`, { user: '1', role: null, publicMessage: true });
+  assert.match(v.text, /<@1>: ✅ Done/);
   assert.deepEqual([has(db, '1', 'Log'), getInventory(db, '1').coins], [10, 800]);
 
   await go(`done:${id}`, { user: '1', publicMessage: true });
