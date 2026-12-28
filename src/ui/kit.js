@@ -75,7 +75,7 @@ export const row = (...items) => new ActionRowBuilder().addComponents(...items.f
 // The command answers "<name>:open" with a new private message.
 export const SHORTCUTS = {
   inventory: '🎒 Inventory', recipes: '📜 Recipes', projects: '🏛️ Projects', hub: '🏦 Hub', status: '🎲 Actions',
-  character: '👤 PCs', contribute: '🤝 Contribute', shop: '🏪 Shop', trade: '🔁 Trade', help: '❓ Help', register: '👋 Join',
+  character: '👤 PCs', contribute: '🤝 Contribute', shop: '🏪 Shop', trade: '🔁 Trade', chat: '💬 Conversations', help: '❓ Help', register: '👋 Join',
 };
 export const open = (command) => button(cid(command, 'open'), SHORTCUTS[command]);
 

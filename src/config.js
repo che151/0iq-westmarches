@@ -25,6 +25,10 @@ export const config = {
   questCategoryId: env.QUEST_CATEGORY_ID || null,
   questArchiveId: env.QUEST_ARCHIVE_ID || null,
   questRoomDays: Number(env.QUEST_ROOM_DAYS || 10), // days a finished quest's channel is kept
+  // Haggling and help requests from the shops are posted here, for DMs. Empty = the staff channel.
+  chatRequestsChannelId: env.CHAT_REQUESTS_CHANNEL_ID || null,
+  // Private channels for conversations in character. Empty = a category called "Conversations", made by the bot.
+  chatCategoryId: env.CHAT_CATEGORY_ID || null,
   questSessionHours: Number(env.QUEST_SESSION_HOURS || 4), // event length, when it isn't in a voice channel
   voteFraction: Number(env.VOTE_FRACTION || 0.5), // share of eligible players whose yes approves a project
   // Errors, failed backups and other things admins should see. Empty = only the console.

@@ -47,6 +47,8 @@ const MODES = {
 // Another screen's mode. On top of the fields above it can have:
 //   mine      true: the items are the person's own, whatever `dest` is
 //   rows(db, me, dest)      where the items come from, instead of `source`: [{ id, name, category, have, price? }]
+//   unlimited true: rows only have a limit if `have` is set (0 = sold out), not the usual "what someone has"
+//   extra(dest)             more buttons, next to the ◀ button
 //   price     true: rows have a price (copper); the list shows a total
 //   noGold    true: gold can't be picked
 //   hint      a small line under the title
@@ -113,7 +115,8 @@ export function pickerView(db, userId, mode, dest, notice = null, { fresh = fals
   const categories = [...new Set(goods.map((r) => r.category))].sort();
   const list = [...s.items].map(([itemId, qty]) => ({ item: byId.get(itemId) ?? itemById(db, itemId), qty })).filter((x) => x.item);
   const filters = [s.category && `type: ${s.category}`, s.search && `search: "${s.search}"`].filter(Boolean).join(' · ');
-  const limited = m.source !== 'catalog' && !m.unlimited;
+  const limited = m.source !== 'catalog' && (!m.unlimited || rows.some((r) => r.have != null));
+  const options = p.items.filter((r) => r.have !== 0);
   const total = m.price ? list.reduce((n, x) => n + (x.item.price ?? 0) * x.qty, 0) : null;
   s.total = total;
   const canGold = !m.noGold && (m.source === 'catalog' || gold);
@@ -133,17 +136,17 @@ export function pickerView(db, userId, mode, dest, notice = null, { fresh = fals
       text(intro),
       p.items.length && line(),
       // the same items as in the dropdown below, readable at a glance
-      p.items.length && text(table(p.items.map((r) => ({ name: r.name, have: r.have, type: r.category, price: m.price ? formatCoins(r.price) : null })), [
+      p.items.length && text(table(p.items.map((r) => ({ name: r.name, have: r.have === 0 ? 'sold out' : r.have ?? '∞', type: r.category, price: m.price ? formatCoins(r.price) : null })), [
         { key: 'name', title: 'Item', max: 26 },
-        ...(limited ? [{ key: 'have', title: 'Qty', align: 'right' }] : []),
+        ...(limited ? [{ key: 'have', title: m.unlimited ? 'Left' : 'Qty', align: 'right' }] : []),
         m.price ? { key: 'price', title: 'Price', align: 'right' } : { key: 'type', title: 'Type', max: 14 }])),
       rows.length && text(`-# ${found.length} item${found.length === 1 ? '' : 's'}${filters ? ` · ${filters}` : ''}` +
         (p.pages > 1 ? ` · page ${p.page + 1}/${p.pages}` : '') +
         (gold && limited ? ` · gold: ${formatCoins(gold.have)}` : ''))),
-    found.length && row(new StringSelectMenuBuilder().setCustomId(id(mode, dest, 'pick'))
-      .setPlaceholder(`Pick up to ${PICK} items…`).setMinValues(1).setMaxValues(Math.min(PICK, p.items.length))
-      .addOptions(p.items.map((r) => ({ label: r.name.slice(0, 100), value: String(r.id),
-        description: [r.have, m.price && formatCoins(r.price), r.category].filter((x) => x != null && x !== false).join(' · ').slice(0, 100) })))),
+    options.length && row(new StringSelectMenuBuilder().setCustomId(id(mode, dest, 'pick'))
+      .setPlaceholder(`Pick up to ${PICK} items…`).setMinValues(1).setMaxValues(Math.min(PICK, options.length))
+      .addOptions(options.map((r) => ({ label: r.name.slice(0, 100), value: String(r.id),
+        description: [m.unlimited && r.have != null ? `${r.have} left` : r.have, m.price && formatCoins(r.price), r.category].filter((x) => x != null && x !== false).join(' · ').slice(0, 100) })))),
     categories.length > 1 && row(new StringSelectMenuBuilder().setCustomId(id(mode, dest, 'type')).setPlaceholder('Browse by type…')
       .addOptions([{ label: 'All types', value: '*', default: !s.category },
         ...categories.slice(0, 24).map((c) => ({ label: c, value: c, default: c === s.category }))])),
@@ -160,6 +163,7 @@ export function pickerView(db, userId, mode, dest, notice = null, { fresh = fals
     row(
       button(id(mode, dest, 'go'), `${m.verb}${list.length ? ` (${list.length})` : ''}`, ButtonStyle.Success, !list.length && !m.setAmounts && !m.allowEmpty),
       list.length && button(id(mode, dest, 'empty'), '🗑️ Empty the list'),
+      m.extra?.(dest),
       m.back ? m.back(dest) : mode === 'contribute' ? [open('hub'), open('projects')]
         : button(mode.startsWith('hub') ? cid('admin', 'hub') : mode === 'projcost' ? cid('admin', 'menu') : cid('dm', 'card', dest), '◀ Back'),
     ),

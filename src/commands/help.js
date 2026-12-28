@@ -20,6 +20,7 @@ const PLAYER = [
     ['/inventory', 'your items and gold (search by name or type)'],
     ['/recipes', 'what you can make with what you have'],
     ['/shop', 'buy and sell for gold (free, no action used)'],
+    ['/chat', 'your conversations in character: haggle or ask for help in 🏪 Shop, or answer an invitation'],
     ['/trade', 'swap items and gold with another player, or give a gift (free)'],
   ]],
   ['The hub', [
@@ -39,7 +40,8 @@ const DM = [
   ['/dm give · take', 'items or gold, e.g. session loot (leave the item empty for a form or their inventory)'],
   ['/admin → 📒 Staff log', 'what DMs did, filtered by player, dates or kind, with ↩️ Undo (DMs see their own and their quests\' and places\' players)'],
   ['/admin → 📦 Items', 'find, create or edit items: prices, where they come from, which hub project unlocks them'],
-  ['/admin → 🏪 Shops', 'shops, their stock, and price changes by item type and place'],
+  ['/admin → 💬 Conversations', 'shop requests to take, and ✉️ letters or telepathy to players, each in a private channel'],
+  ['/admin → 🏪 Shops', 'shops, what they sell and how many are left, and price changes by item type and place'],
   ['/admin → ✨ Discoveries', 'say what players found with a 100 while gathering'],
   ['/admin → 🌿 Gathering', 'the places to forage and mine, their d100 tables, and which project opens them'],
   ['/admin → ➕ New / ✏️ Edit project', 'hub buildings and upgrades: effects, costs, and which project unlocks them'],

@@ -17,6 +17,7 @@ import { makeAnnouncer } from './announce.js';
 import { note } from './ui/kit.js';
 import { makeReporter } from './report.js';
 import { loadSettings } from './game/settings.js';
+import { chatTick } from './chatRooms.js';
 import { membershipSweep, questTick } from './questWatch.js';
 
 requireConfig('token');
@@ -76,6 +77,11 @@ async function tick() {
     await questTick(client, ctx);
   } catch (err) {
     await report('Quest check failed', err);
+  }
+  try {
+    await chatTick(client, ctx);
+  } catch (err) {
+    await report('Conversation check failed', err);
   }
   try {
     await membershipSweep(client, ctx);

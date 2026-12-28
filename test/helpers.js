@@ -17,7 +17,7 @@ export function freshDb(t) {
 // Presses a button, picks from a dropdown or sends a form, like Discord would, and returns what the bot
 // answered: { text (everything written on the screen), ids (its buttons and dropdowns), modal, sent (DMs) }.
 // Building the JSON also checks Discord's own limits.
-export async function press(command, ctx, customId, { user = 'dm', values = [], fields = {}, selects = {}, role = null, publicMessage = false, guild = null, client = null } = {}) {
+export async function press(command, ctx, customId, { user = 'dm', values = [], fields = {}, selects = {}, role = null, publicMessage = false, guild = null, client = null, members = null, channelId = 'here' } = {}) {
   const r = { text: '', ids: [], modal: null, sent: [], kind: null };
   const answer = (kind) => async (v) => {
     r.kind = kind;
@@ -37,7 +37,7 @@ export async function press(command, ctx, customId, { user = 'dm', values = [], 
     if (r.text.length > 4000) throw new Error(`${customId}: ${r.text.length} characters, Discord allows 4000`);
   };
   const interaction = {
-    customId, values, channelId: 'here', guild,
+    customId, values, channelId, guild, members,
     user: { id: user, toString: () => `<@${user}>` },
     member: { permissions: { has: () => false }, roles: { cache: { some: (fn) => (role ? fn({ name: role }) : false) } } },
     client: client ?? { user: { id: 'bot' }, users: { fetch: async (id) => ({ send: async (m) => { r.sent.push([id, m.content ?? m]); } }) },

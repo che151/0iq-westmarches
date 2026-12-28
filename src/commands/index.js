@@ -1,6 +1,7 @@
 // Every slash command, one module each. Add new commands to this list.
 import * as admin from './admin.js';
 import * as character from './character.js';
+import * as chat from './chat.js';
 import * as contribute from './contribute.js';
 import * as craft from './craft.js';
 import * as dm from './dm.js';
@@ -20,4 +21,4 @@ import * as status from './status.js';
 import * as trade from './trade.js';
 import * as voteCancel from './vote-cancel.js';
 
-export const commands = [help, ping, register, character, inventory, gather, recipes, craft, status, contribute, shop, trade, hub, projects, propose, voteCancel, quest, dm, admin, settings];
+export const commands = [help, ping, register, character, inventory, gather, recipes, craft, status, contribute, shop, chat, trade, hub, projects, propose, voteCancel, quest, dm, admin, settings];

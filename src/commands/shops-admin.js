@@ -8,6 +8,7 @@ import {
   activeChanges, addChange, addShop, changeStock, deleteShop, describeChange, getShop, listShops, recentSales, removeChange,
   shopStock, SIDE_LABEL, updateShop,
 } from '../game/shop.js';
+import { GameError } from '../game/errors.js';
 import { itemTypes, RARITIES, setUnlockedBy } from '../game/catalog.js';
 import { findItem } from '../game/inventory.js';
 import { formatCoins } from '../game/money.js';
@@ -32,7 +33,8 @@ export function shopsAdminView(db, notice = null) {
     card(COLORS.gold,
       text(`## 🏪 Shops and prices${notice ? `\n${notice}` : ''}\n-# Set the prices of one item on its card in 📦 Items.`),
       line(),
-      text(shops.map((x) => `**${x.name}** · ${x.items} item${x.items === 1 ? '' : 's'} · ${state[x.state](x)}`).join('\n') || '*No shops yet.*'),
+      text(shops.map((x) => `**${x.name}** · ${x.items} item${x.items === 1 ? '' : 's'} · ${state[x.state](x)}` +
+        `${x.sold_out ? ` · 📭 ${x.sold_out} sold out` : ''}`).join('\n') || '*No shops yet.*'),
       line(),
       text(`**Price changes running now**\n${changeLines(changes).slice(0, 1800) || '*None: every item has its normal price.*'}`)),
     shops.length && row(new StringSelectMenuBuilder().setCustomId(s('pick')).setPlaceholder('Open a shop…')
@@ -53,14 +55,17 @@ export function shopAdminCard(db, id, page = 0, notice = null) {
       text(`## ${notice ? `${notice}: ` : ''}${x.name}${x.description ? `\n*${x.description}*` : ''}\n` +
         `**Unlocked by:** ${x.project ? x.project.name : 'nothing, always open'}`),
       line(),
-      text(p.items.length ? table(p.items.map((i) => ({ name: i.name, type: i.category, price: i.price == null ? 'not set' : formatCoins(i.price) })), [
-        { key: 'name', title: 'Item', max: 24 }, { key: 'type', title: 'Type', max: 12 }, { key: 'price', title: 'Price', align: 'right' }])
+      text(p.items.length ? table(p.items.map((i) => ({ name: i.name, left: i.stock ?? '∞', price: i.price == null ? 'not set' : formatCoins(i.price) })), [
+        { key: 'name', title: 'Item', max: 24 }, { key: 'left', title: 'Left', align: 'right' }, { key: 'price', title: 'Price', align: 'right' }])
         : '*Nothing for sale yet.*'),
-      text(`-# ${x.items} item${x.items === 1 ? '' : 's'}${p.pages > 1 ? ` · page ${p.page + 1}/${p.pages}` : ''}. ` +
+      text(`-# ∞ = never runs out. ${x.items} item${x.items === 1 ? '' : 's'}${p.pages > 1 ? ` · page ${p.page + 1}/${p.pages}` : ''}. ` +
         "Items without a price, or still locked by their own project, don't show to players.")),
     row(new StringSelectMenuBuilder().setCustomId(s('unlock', x.id)).setPlaceholder('Unlocked by…').addOptions(projectOptions(db, x.unlocked_by))),
+    p.items.length && row(new StringSelectMenuBuilder().setCustomId(s('one', x.id, p.page)).setPlaceholder('Change how many are left of…')
+      .addOptions(p.items.map((i) => ({ label: i.name.slice(0, 100), value: String(i.id), description: i.stock == null ? 'unlimited' : `${i.stock} left` })))),
     p.pages > 1 && row(button(s('open', x.id, p.page - 1), '◀', ButtonStyle.Secondary, p.page === 0),
       button(s('open', x.id, p.page + 1), '▶', ButtonStyle.Secondary, p.page >= p.pages - 1)),
+    x.items > 0 && row(button(s('stock', x.id, 'set'), '📦 Stock of many items', ButtonStyle.Primary)),
     row(
       button(s('stock', x.id, 'add'), '➕ Add items', ButtonStyle.Success),
       button(s('stock', x.id, 'del'), '➖ Remove items', ButtonStyle.Danger, !x.items),
@@ -75,10 +80,13 @@ const shopForm = (id, title, x = null) => form(id, title, [
   ['name', 'Name', { value: x?.name, placeholder: 'The Gilded Anvil', max: 60 }],
   ['description', 'Description (players see it)', { value: x?.description, required: false, long: true, max: 300 }]]);
 
+const stockField = () => new LabelBuilder().setLabel('How many the shop has').setDescription('12 = twelve, +5 = five more, empty = unlimited')
+  .setTextInputComponent(new TextInputBuilder().setCustomId('stock').setStyle(TextInputStyle.Short).setRequired(false).setMaxLength(10));
+
 // One item by name, or everything of a type and/or rarity.
 function stockForm(db, x, how) {
   const select = (id, options) => new StringSelectMenuBuilder().setCustomId(id).setRequired(false).setMinValues(0).setMaxValues(1).addOptions(options);
-  return new ModalBuilder().setCustomId(s('stockform', x.id, how)).setTitle(`${how === 'add' ? 'Add to' : 'Remove from'} ${x.name}`.slice(0, 45))
+  return new ModalBuilder().setCustomId(s('stockform', x.id, how)).setTitle(`${{ add: 'Add to', del: 'Remove from', set: 'Stock of' }[how]} ${x.name}`.slice(0, 45))
     .addLabelComponents(
       new LabelBuilder().setLabel('One item').setDescription('Its name. Or leave it empty and pick many below.')
         .setTextInputComponent(new TextInputBuilder().setCustomId('item').setStyle(TextInputStyle.Short).setRequired(false).setMaxLength(60).setPlaceholder('Iron Ore')),
@@ -86,6 +94,7 @@ function stockForm(db, x, how) {
         select('type', itemTypes(db).slice(0, 25).map((t) => ({ label: cap(t), value: t })))),
       new LabelBuilder().setLabel('Only of this rarity').setStringSelectMenuComponent(
         select('rarity', RARITIES.map((r) => ({ label: cap(r), value: r })))),
+      ...(how === 'del' ? [] : [stockField()]),
     );
 }
 
@@ -161,10 +170,22 @@ export async function shopsWidget(interaction, ctx) {
     case 'stock': return interaction.showModal(stockForm(db, getShop(db, arg), extra));
     case 'stockform': {
       const pick = (k) => interaction.fields.getStringSelectValues(k)[0] ?? null;
-      const add = extra === 'add';
-      const n = changeStock(db, arg, add, { itemId: f('item').trim() ? findItem(db, f('item')).id : null, category: pick('type'), rarity: pick('rarity') });
-      log('shop stock', `${getShop(db, arg).name}: ${add ? '+' : '-'}${n}`);
-      return show(shopAdminCard(db, arg, 0, `${add ? '➕ Added' : '➖ Removed'} ${n}`));
+      const n = changeStock(db, arg, extra, { stock: extra === 'del' ? '' : f('stock'), itemId: f('item').trim() ? findItem(db, f('item')).id : null, category: pick('type'), rarity: pick('rarity') });
+      log('shop stock', `${getShop(db, arg).name}: ${{ add: `+${n}`, del: `-${n}`, set: `${n} items now ${f('stock').trim() || 'unlimited'}` }[extra]}`);
+      return show(shopAdminCard(db, arg, 0, `${{ add: '➕ Added', del: '➖ Removed', set: '📦 Changed' }[extra]} ${n}`));
+    }
+    case 'one': {
+      const i = shopStock(db, arg, { all: true }).find((r) => r.id === Number(interaction.values[0]));
+      if (!i) throw new GameError("That item isn't in the shop any more.");
+      return interaction.showModal(form(s('oneform', arg, `${i.id}-${extra}`), `Stock of ${i.name}`, [
+        ['stock', 'How many (+5 adds, empty = unlimited)', { value: i.stock, required: false, max: 10 }]]));
+    }
+    case 'oneform': {
+      const [itemId, page] = extra.split('-');
+      changeStock(db, arg, 'set', { itemId, stock: f('stock') });
+      const i = shopStock(db, arg, { all: true }).find((r) => r.id === Number(itemId));
+      log('shop stock', `${getShop(db, arg).name}: ${i?.name} ${i?.stock ?? 'unlimited'}`);
+      return show(shopAdminCard(db, arg, page, `📦 ${i?.name}: ${i?.stock ?? 'unlimited'}`));
     }
     case 'del': {
       const x = getShop(db, arg);

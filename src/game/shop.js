@@ -1,6 +1,7 @@
 // The shops: players buy and sell for gold. Buying and selling prices are separate, set per item;
 // DMs move many at once with price changes (by item type and origin, for buying, selling or both).
-// Trading with a shop is free: it doesn't use the daily action. Shops never run out of stock.
+// Trading with a shop is free: it doesn't use the daily action. Each item in a shop can have a
+// limited stock, which DMs fill up by hand, or be unlimited (NULL).
 import { GameError } from './errors.js';
 import { addItem, coinsItemId, getQty, removeItem } from './inventory.js';
 import { formatCoins, parseCoins } from './money.js';
@@ -93,7 +94,8 @@ const withState = (db, s) => {
 
 // Players don't see hidden shops; `all` includes them.
 export function listShops(db, { all = false } = {}) {
-  return db.prepare(`SELECT s.*, (SELECT count(*) FROM shop_items i WHERE i.shop_id = s.id) AS items FROM shops s
+  return db.prepare(`SELECT s.*, (SELECT count(*) FROM shop_items i WHERE i.shop_id = s.id) AS items,
+    (SELECT count(*) FROM shop_items i WHERE i.shop_id = s.id AND i.stock = 0) AS sold_out FROM shops s
     ORDER BY s.unlocked_by IS NOT NULL, s.id`).all().map((s) => withState(db, s)).filter((s) => all || s.state !== 'hidden');
 }
 
@@ -114,7 +116,7 @@ export function openShop(db, id) {
 // and so are items without a buying price; `all` includes those.
 export function shopStock(db, shopId, { all = false, now = new Date() } = {}) {
   const price = pricer(db, now);
-  return db.prepare(`SELECT i.* FROM shop_items s JOIN items i ON i.id = s.item_id WHERE s.shop_id = ? ORDER BY i.name`).all(Number(shopId))
+  return db.prepare(`SELECT i.*, s.stock FROM shop_items s JOIN items i ON i.id = s.item_id WHERE s.shop_id = ? ORDER BY i.name`).all(Number(shopId))
     .map((i) => ({ ...i, price: price(i).buy }))
     .filter((i) => all || (i.price != null && unlockState(db, i.unlocked_by).state === 'open'));
 }
@@ -126,6 +128,14 @@ export function sellable(db, discordId, now = new Date()) {
   return db.prepare(`SELECT i.*, pi.qty AS have FROM player_inventory pi JOIN items i ON i.id = pi.item_id
     WHERE pi.player_id = ? AND pi.qty > 0 AND i.name != 'Coins' ORDER BY i.name`).all(player.id)
     .map((i) => ({ ...i, price: price(i).sell })).filter((i) => i.price != null);
+}
+
+// Takes items out of a shop's stock. Unlimited ones, and things the shop doesn't list, stay as they are.
+function takeStock(db, shopId, item, qty) {
+  const s = db.prepare('SELECT stock FROM shop_items WHERE shop_id = ? AND item_id = ?').get(shopId, item.id);
+  if (s?.stock == null) return;
+  if (s.stock < qty) throw new GameError(s.stock ? `The shop only has ${s.stock} ${item.name} left.` : `${item.name} is sold out.`);
+  db.prepare('UPDATE shop_items SET stock = stock - ? WHERE shop_id = ? AND item_id = ?').run(qty, shopId, item.id);
 }
 
 // Buys or sells a whole list, all or nothing. `list`: [[item id, how many]].
@@ -151,8 +161,10 @@ function trade(db, discordId, side, shop, rows, list, expected) {
       removeItem(db, player.id, coins, total);
     }
     for (const l of lines) {
-      if (side === 'buy') addItem(db, player.id, l.item.id, l.qty);
-      else removeItem(db, player.id, l.item.id, l.qty);
+      if (side === 'buy') {
+        takeStock(db, shop.id, l.item, l.qty);
+        addItem(db, player.id, l.item.id, l.qty);
+      } else removeItem(db, player.id, l.item.id, l.qty);
       db.prepare('INSERT INTO shop_sales (player_id, side, shop_id, item_id, qty, total) VALUES (?, ?, ?, ?, ?, ?)')
         .run(player.id, side, shop?.id ?? null, l.item.id, l.qty, l.total);
     }
@@ -200,21 +212,108 @@ export function deleteShop(db, id) {
   return s;
 }
 
-// Puts items in a shop, or takes them out: one by name, and/or everything of a type (and rarity).
-// Returns how many changed.
-export function changeStock(db, shopId, add, { itemId = null, category = null, rarity = null }) {
+// "" -> null (unlimited), "12" -> 12, "+5" -> 5 more than there are
+export function readStock(text) {
+  const t = String(text ?? '').trim().toLowerCase();
+  if (['', '-1', 'unlimited', '∞'].includes(t)) return { to: null };
+  const m = t.match(/^(\+?)\s*(\d{1,6})$/);
+  if (!m) throw new GameError(`"${text}": write how many there are (\`12\`), how many to add (\`+5\`), or nothing for unlimited.`);
+  return m[1] ? { more: Number(m[2]) } : { to: Number(m[2]) };
+}
+
+// Puts items in a shop (`add`), takes them out (`del`) or changes how many are left (`set`): one item,
+// and/or everything of a type (and rarity). `stock`: the text above. Returns how many changed.
+export function changeStock(db, shopId, how, { itemId = null, category = null, rarity = null, stock = '' }) {
   return transaction(db, () => {
     const s = getShop(db, shopId);
     if (itemId == null && !category && !rarity) throw new GameError('Write an item, or pick a type or a rarity.');
     const ids = itemId != null ? [Number(itemId)]
       : db.prepare(`SELECT id FROM items WHERE name != 'Coins' AND (? IS NULL OR category = ?) AND (? IS NULL OR rarity = ?)`)
         .all(category, category, rarity, rarity).map((r) => r.id);
-    const run = db.prepare(add ? 'INSERT OR IGNORE INTO shop_items (shop_id, item_id) VALUES (?, ?)'
-      : 'DELETE FROM shop_items WHERE shop_id = ? AND item_id = ?');
-    return ids.reduce((n, id) => n + run.run(s.id, id).changes, 0);
+    const amount = readStock(stock);
+    const run = {
+      add: () => { const q = db.prepare('INSERT OR IGNORE INTO shop_items (shop_id, item_id, stock) VALUES (?, ?, ?)'); return (id) => q.run(s.id, id, amount.more ?? amount.to); },
+      del: () => { const q = db.prepare('DELETE FROM shop_items WHERE shop_id = ? AND item_id = ?'); return (id) => q.run(s.id, id); },
+      set: () => {
+        // adding to an unlimited item leaves it unlimited
+        const q = db.prepare(`UPDATE shop_items SET stock = ${amount.more != null ? 'stock +' : ''} ? WHERE shop_id = ? AND item_id = ?`);
+        return (id) => q.run(amount.more ?? amount.to, s.id, id);
+      },
+    }[how]();
+    return ids.reduce((n, id) => n + run(id).changes, 0);
   });
 }
 
 export function shopsOf(db, itemId) {
   return db.prepare('SELECT s.id, s.name FROM shop_items i JOIN shops s ON s.id = i.shop_id WHERE i.item_id = ? ORDER BY s.id').all(Number(itemId));
+}
+
+// ---- deals: a one-time price a DM agreed with a player ----------------------------------
+
+export const DEAL_DAYS = 7;
+
+export function getDeal(db, id) {
+  const d = db.prepare(`SELECT d.*, p.discord_id, s.name AS shop_name FROM deals d JOIN players p ON p.id = d.player_id
+    LEFT JOIN shops s ON s.id = d.shop_id WHERE d.id = ?`).get(Number(id));
+  if (!d) throw new GameError('That deal no longer exists.');
+  return { ...d, items: db.prepare(`SELECT i.id, i.name, x.qty FROM deal_items x JOIN items i ON i.id = x.item_id
+    WHERE x.deal_id = ? ORDER BY i.name`).all(d.id).map((r) => ({ ...r })) };
+}
+
+// `items`: [[item id, how many]], `price`: for all of it, as text.
+export function addDeal(db, dmId, { chatId = null, shopId = null, playerId, side, items, price }, now = new Date()) {
+  return transaction(db, () => {
+    if (!items.length) throw new GameError('Pick what the deal is about first.');
+    const id = db.prepare('INSERT INTO deals (chat_id, shop_id, player_id, side, total, created_by, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run(chatId, shopId, playerId, side, parseCoins(price), dmId, new Date(now.getTime() + DEAL_DAYS * 86400000).toISOString()).lastInsertRowid;
+    for (const [itemId, qty] of items) db.prepare('INSERT INTO deal_items (deal_id, item_id, qty) VALUES (?, ?, ?)').run(id, itemId, qty);
+    return getDeal(db, id);
+  });
+}
+
+// The deals waiting for this player's answer.
+export const dealsOf = (db, discordId, now = new Date()) => db.prepare(`SELECT id FROM deals WHERE player_id = ? AND status = 'open'
+  AND expires_at > ? ORDER BY id LIMIT 10`).all(requirePlayer(db, discordId).id, now.toISOString()).map((r) => getDeal(db, r.id));
+
+function openDeal(db, id, now) {
+  const d = getDeal(db, id);
+  if (d.status !== 'open') throw new GameError(`That deal was already ${d.status}.`);
+  if (d.expires_at <= now.toISOString()) throw new GameError('That deal has expired.');
+  return d;
+}
+
+export function acceptDeal(db, id, discordId, now = new Date()) {
+  return transaction(db, () => {
+    const d = openDeal(db, id, now);
+    if (d.discord_id !== discordId) throw new GameError("That deal isn't for you.");
+    const coins = coinsItemId(db);
+    if (d.side === 'buy') {
+      const gold = getQty(db, d.player_id, coins);
+      if (gold < d.total) throw new GameError(`That costs ${formatCoins(d.total)}, and you have ${formatCoins(gold)}.`);
+      removeItem(db, d.player_id, coins, d.total);
+    }
+    const count = d.items.reduce((n, i) => n + i.qty, 0);
+    let left = d.total;
+    d.items.forEach((i, n) => {
+      if (d.side === 'buy') {
+        if (d.shop_id) takeStock(db, d.shop_id, i, i.qty);
+        addItem(db, d.player_id, i.id, i.qty);
+      } else removeItem(db, d.player_id, i.id, i.qty);
+      const part = n === d.items.length - 1 ? left : Math.floor((d.total * i.qty) / count); // the list of sales shows a price per item
+      left -= part;
+      db.prepare('INSERT INTO shop_sales (player_id, side, shop_id, item_id, qty, total) VALUES (?, ?, ?, ?, ?, ?)')
+        .run(d.player_id, d.side, d.shop_id, i.id, i.qty, part);
+    });
+    if (d.side === 'sell') addItem(db, d.player_id, coins, d.total);
+    db.prepare("UPDATE deals SET status = 'accepted' WHERE id = ?").run(d.id);
+    return getDeal(db, d.id);
+  });
+}
+
+// The player says no, or a DM takes it back (`staff`).
+export function declineDeal(db, id, discordId, { staff = false } = {}, now = new Date()) {
+  const d = openDeal(db, id, now);
+  if (d.discord_id !== discordId && !staff) throw new GameError("That deal isn't for you.");
+  db.prepare("UPDATE deals SET status = 'declined' WHERE id = ?").run(d.id);
+  return getDeal(db, d.id);
 }

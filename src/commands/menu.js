@@ -56,11 +56,12 @@ export function menuView({ admin = false, panel = false } = {}) {
         button(m('pick', 'take'), '➖ Take', ButtonStyle.Danger),
         button(m('pick', 'contribs'), '↩️ Hub contributions'),
       ),
-      text('**📜 Quests, discoveries and the log**'),
+      text('**📜 Quests, discoveries, conversations and the log**'),
       row(
         button(m('questnew'), '➕ New quest', ButtonStyle.Success),
         button(m('quests'), '📜 Quests', ButtonStyle.Primary),
         button(cid('admin', 'd', 'home'), '✨ Discoveries'),
+        button(cid('chat', 'staff'), '💬 Conversations'),
         button(m('log'), '📒 Staff log'),
       ),
       text('**🏛️ Hub projects**'),

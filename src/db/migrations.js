@@ -341,6 +341,66 @@ export const migrations = [
       DROP INDEX one_action_per_day;
       CREATE INDEX actions_day ON actions(player_id, game_date);`,
   },
+  {
+    version: 17,
+    name: 'limited stock, conversations and deals',
+    sql: `
+      ALTER TABLE shop_items ADD COLUMN stock INTEGER CHECK (stock >= 0);  -- how many are left; NULL = unlimited, 0 = sold out
+
+      CREATE TABLE chats (                  -- a private in-character conversation between players and a DM
+        id           INTEGER PRIMARY KEY,
+        kind         TEXT NOT NULL CHECK (kind IN ('haggle','help','letter')),  -- asked at a shop, or started by a DM
+        shop_id      INTEGER REFERENCES shops(id) ON DELETE SET NULL,
+        player_id    INTEGER NOT NULL REFERENCES players(id),  -- who asked, or who the DM wrote to
+        title        TEXT NOT NULL,         -- "Haggling at General Store", "A moldy letter"
+        opening      TEXT NOT NULL,         -- what they asked, or what the letter says
+        dm_id        TEXT,                  -- Discord id of the assigned DM; NULL = nobody took it yet
+        status       TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','resolved','closed')),
+                                            -- resolved: the players are done, the DM still has to confirm
+        created_by   TEXT NOT NULL,         -- Discord id
+        created_at   TEXT NOT NULL,         -- ISO
+        active_at    TEXT NOT NULL,         -- ISO: the last message we know of
+        warned_at    TEXT,                  -- ISO: when the DM was told nobody is writing
+        room_id      TEXT,                  -- the Discord channel
+        room_access  TEXT,                  -- who it was last opened to
+        bot_message  TEXT,                  -- the bot's own last message there: it doesn't count as activity
+        post_channel TEXT,                  -- the request post in the DMs' channel
+        post_message TEXT,
+        closed_at    TEXT,                  -- ISO
+        closed_why   TEXT
+      );
+      CREATE TABLE chat_members (           -- its players
+        chat_id   INTEGER NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+        player_id INTEGER NOT NULL REFERENCES players(id),
+        status    TEXT NOT NULL CHECK (status IN ('asked','invited','in','out')),
+                                            -- asked: a DM has to approve; invited: the player has to say yes
+        PRIMARY KEY (chat_id, player_id)
+      );
+      CREATE TABLE chat_defaults (          -- this DM takes every request from a shop, or from a player
+        id        INTEGER PRIMARY KEY,
+        dm_id     TEXT NOT NULL,
+        shop_id   INTEGER UNIQUE REFERENCES shops(id) ON DELETE CASCADE,
+        player_id INTEGER UNIQUE REFERENCES players(id),
+        CHECK ((shop_id IS NULL) != (player_id IS NULL))
+      );
+      CREATE TABLE deals (                  -- a one-time price a DM agreed with a player
+        id         INTEGER PRIMARY KEY,
+        chat_id    INTEGER REFERENCES chats(id) ON DELETE SET NULL,
+        shop_id    INTEGER REFERENCES shops(id) ON DELETE CASCADE,
+        player_id  INTEGER NOT NULL REFERENCES players(id),
+        side       TEXT NOT NULL CHECK (side IN ('buy','sell')),   -- what the player does
+        total      INTEGER NOT NULL CHECK (total > 0),             -- copper, for all of it
+        status     TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','accepted','declined')),
+        created_by TEXT NOT NULL,
+        expires_at TEXT NOT NULL            -- ISO
+      );
+      CREATE TABLE deal_items (
+        deal_id INTEGER NOT NULL REFERENCES deals(id) ON DELETE CASCADE,
+        item_id INTEGER NOT NULL REFERENCES items(id),
+        qty     INTEGER NOT NULL CHECK (qty > 0),
+        PRIMARY KEY (deal_id, item_id)
+      );`,
+  },
 ];
 
 export function migrate(db) {

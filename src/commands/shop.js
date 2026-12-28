@@ -1,13 +1,14 @@
 // /shop: the hub's shops. Players buy from a shop's stock and sell what they have, for gold (free, no action used).
 // Both lists are built with the item picker.
-import { SlashCommandBuilder } from 'discord.js';
-import { activeChanges, buy, describeChange, listShops, openShop, sell, sellable, shopStock } from '../game/shop.js';
+import { SlashCommandBuilder, StringSelectMenuBuilder } from 'discord.js';
+import { activeChanges, buy, dealsOf, describeChange, listShops, openShop, sell, sellable, shopStock } from '../game/shop.js';
 import { coinsItemId, getQty } from '../game/inventory.js';
 import { formatCoins } from '../game/money.js';
 import { requirePlayer } from '../game/players.js';
 import { showQty } from '../game/staff.js';
 import { lockedText } from '../game/unlocks.js';
 import { ButtonStyle, button, card, cid, COLORS, line, open, row, text, view } from '../ui/kit.js';
+import { chatId, dealText } from '../chatRooms.js';
 import { addMode, clearPicked, pickerView, pickerWidget } from './picker.js';
 
 export const data = new SlashCommandBuilder()
@@ -25,6 +26,7 @@ export function shopsView(db, me, notice = null) {
   const shops = listShops(db);
   const isOpen = shops.filter((s) => s.state === 'open');
   const changes = activeChanges(db);
+  const deals = dealsOf(db, me).slice(0, 5);
   return view(
     card(COLORS.gold,
       text(`## 🏪 Shops${notice ? `\n${notice}` : ''}\n💰 **Your gold:** ${formatCoins(goldOf(db, me))}\n` +
@@ -33,9 +35,13 @@ export function shopsView(db, me, notice = null) {
       text(shops.map((s) => `**${s.name}**${s.description ? `\n${s.description}` : ''}` +
         (s.state === 'locked' ? `\n${lockedText(s.project)}` : '')).join('\n\n').slice(0, 2500) || '*No shops yet.*'),
       changes.length && line(),
-      changes.length && text(`**Prices right now**\n${changeLines(changes)}`.slice(0, 1000))),
+      changes.length && text(`**Prices right now**\n${changeLines(changes)}`.slice(0, 1000)),
+      ...deals.flatMap((d) => [line(), text(`🤝 **A deal just for you${d.shop_name ? ` at ${d.shop_name}` : ''}**\n${dealText(d)}`.slice(0, 500)),
+        row(button(chatId('deal', d.id, 'yes'), '✅ Accept', ButtonStyle.Success), button(chatId('deal', d.id, 'no'), '❌ No deal'))])),
     ...chunk(isOpen.map((s) => button(cid('shop', 'pk', 'open', 'buy', s.id), `🛒 ${s.name}`.slice(0, 80), ButtonStyle.Primary))),
-    row(button(cid('shop', 'pk', 'open', 'sell', 'all'), '💰 Sell my items', ButtonStyle.Success), open('inventory')),
+    isOpen.length > 0 && row(new StringSelectMenuBuilder().setCustomId(chatId('talk')).setPlaceholder('🗣️ Talk to a shopkeeper: haggle, or ask for help…')
+      .addOptions(isOpen.slice(0, 25).map((s) => ({ label: s.name.slice(0, 100), value: String(s.id) })))),
+    row(button(cid('shop', 'pk', 'open', 'sell', 'all'), '💰 Sell my items', ButtonStyle.Success), open('inventory'), open('chat')),
   );
 }
 
@@ -49,9 +55,10 @@ const traded = (r) => r.lines.map((l) => `**${showQty(l.item, l.qty)}**`).join('
 
 addMode('buy', { ns: 'shop', role: null, mine: true, unlimited: true, noGold: true, price: true, color: COLORS.gold, verb: '🛒 Buy',
   title: (d, db) => `🛒 ${openShop(db, d).name}`,
-  rows: (db, me, d) => { requirePlayer(db, me); openShop(db, d); return shopStock(db, d); },
+  rows: (db, me, d) => { requirePlayer(db, me); openShop(db, d); return shopStock(db, d).map((i) => ({ ...i, have: i.stock })); },
   hint: 'Prices are for one. Pick what you want, then press Buy.',
   empty: 'Nothing for sale right now.',
+  extra: (d) => [button(chatId('ask', 'haggle', d), '🗣️ Haggle'), button(chatId('ask', 'help', d), '🙋 Ask for help')],
   back: toShops,
   finish: (interaction, { db }, { dest, items, total }) => {
     const r = buy(db, interaction.user.id, dest, items, total);
