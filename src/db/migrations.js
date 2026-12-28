@@ -323,6 +323,24 @@ export const migrations = [
         result      TEXT                    -- what they got, or were told
       );`,
   },
+  {
+    version: 16,
+    name: 'game-wide events',
+    sql: `
+      CREATE TABLE game_events (            -- for everyone: extra actions, or no actions at all
+        id         INTEGER PRIMARY KEY,
+        kind       TEXT NOT NULL CHECK (kind IN ('extra','pause')),
+        amount     INTEGER NOT NULL DEFAULT 1 CHECK (amount > 0),  -- extra: how many more a day
+        from_day   TEXT NOT NULL,           -- game days, both included
+        to_day     TEXT,                    -- NULL = until an admin ends it
+        reason     TEXT,                    -- shown to players
+        created_by TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      -- "one action a day" now depends on the events, so the rule lives in src/game/actions.js
+      DROP INDEX one_action_per_day;
+      CREATE INDEX actions_day ON actions(player_id, game_date);`,
+  },
 ];
 
 export function migrate(db) {

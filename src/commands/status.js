@@ -1,12 +1,12 @@
 // 🎲 Actions: is today's action free, the craft in progress (pause, resume, cancel), the player's
 // history, and the evening reminder switch.
 import { SlashCommandBuilder } from 'discord.js';
-import { actionHistory, getStatus } from '../game/actions.js';
+import { actionHistory, getStatus, pauseText } from '../game/actions.js';
 import { cancelCraft, cancelPreview, LATE_REFUND_PERCENT, pauseCraft, resumeCraft } from '../game/crafting.js';
 import { requirePlayer } from '../game/players.js';
 import { activityRows } from './gather.js';
 import { setReminder } from '../game/reminders.js';
-import { formatWait } from '../game/time.js';
+import { dayText, formatWait } from '../game/time.js';
 import { ButtonStyle, button, card, cid, COLORS, line, open, progressBar, row, text, view } from '../ui/kit.js';
 
 export const data = new SlashCommandBuilder()
@@ -31,19 +31,28 @@ export function statusView(db, discordId, { clock, config }, notice = null) {
   const reset = `in ${formatWait(s.resetAt - now)} (${ts(s.resetAt, 't')})`;
   let body;
   let color;
+  const free = s.allowed - s.used;
   if (s.craft) {
     body = `🔨 You're crafting **${s.craft.recipe_name}**.\n${craftBar(s.craft)}\nIt's ready in ${formatWait(s.craftReadyAt - now)} ` +
-      `(${ts(s.craftReadyAt, 'f')}), and you can act again then.\n-# Pausing gives you today's action back, but today won't count towards the craft.`;
+      `(${ts(s.craftReadyAt, 'f')}), and you can act again then.\n-# Pausing gives you today's action back, but today won't count towards the craft.` +
+      (s.canAct ? '\n🎉 You have an extra action today: you can gather while you craft.' : '');
     color = COLORS.blue;
-  } else if (s.action) {
+  } else if (s.pause && !s.action) {
+    body = `⏸️ ${pauseText(s.pause)}`;
+    color = COLORS.stone;
+  } else if (s.action && !s.canAct) {
     const what = s.action.kind === 'craft' ? `crafted ${s.action.recipe_name}`
       : s.action.item_name ? `gathered ${s.action.qty} ${s.action.item_name}` : 'made a secret discovery';
-    body = `✅ You've used today's action (${what}).\nNext action ${reset}.`;
+    body = `✅ You've used ${s.used > 1 ? `your ${s.used} actions today (last: ${what})` : `today's action (${what})`}.\nNext action ${reset}.`;
     color = COLORS.stone;
   } else {
-    body = '🟢 **Your action is free today.**\n' + (s.paused ? 'Gather something, or resume your craft.' : 'Gather something, or craft from your recipes.') +
+    body = `${s.action ? `🎉 **You have ${free} more action${free === 1 ? '' : 's'} today.**` : '🟢 **Your action is free today.**'}\n` + (s.paused ? 'Gather something, or resume your craft.' : 'Gather something, or craft from your recipes.') +
       `\n-# The day ends ${reset}.`;
     color = COLORS.green;
+  }
+  // extra actions, and why
+  if (!s.pause && s.extras.length) {
+    body += `\n🎉 ${s.allowed} actions a day right now${s.extras.map((e) => e.reason).filter(Boolean).map((r) => ` · *${r}*`).join('')}`;
   }
   const pausedText = s.paused && `⏸️ **${s.paused.recipe_name}** is paused.\n${craftBar(s.paused)}` +
     (s.canAct ? "\n-# Resuming uses today's action." : '\n-# You can resume it when your action is free again.');
@@ -57,7 +66,7 @@ export function statusView(db, discordId, { clock, config }, notice = null) {
         : button(cid('status', 'resume', craft.id), '▶️ Resume craft', ButtonStyle.Success, !s.canAct),
       button(cid('status', 'cancel', craft.id), '🚫 Cancel craft', ButtonStyle.Danger),
     ),
-    s.canAct && activityRows(db, !s.paused && button(cid('craft', 'open'), '🔨 Craft', ButtonStyle.Success)),
+    s.canAct && activityRows(db, !s.paused && !s.craft && button(cid('craft', 'open'), '🔨 Craft', ButtonStyle.Success)),
     row(open('inventory'), open('recipes'), button(cid('status', 'history', 0), '📖 History'),
       s.player.remind ? button(cid('status', 'remind', 'off'), '🔕 Stop reminder')
         : button(cid('status', 'remind', 'on'), `🔔 Remind me at ${hourText(config.reminderHour)}`)),
@@ -78,8 +87,7 @@ function cancelView(db, discordId, id, clock) {
 }
 
 function historyLine(a) {
-  // a game day is a plain date, so it's shown as one: every reader sees the same day
-  const day = (date) => new Date(`${date}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  const day = dayText;
   const date = `\`${day(a.started_on ?? a.game_date)}\``;
   if (a.kind === 'gather') {
     return `${date} ${a.activity_name ? `${a.activity_emoji} ${a.activity_name}` : '🧺 Gathering'}${a.area_name ? ` (${a.area_name})` : ''}: ${a.item_name ? `${a.qty} ${a.item_name}` : '✨ a secret discovery'}`;

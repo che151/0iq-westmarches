@@ -80,6 +80,7 @@ export function menuView({ admin = false, panel = false } = {}) {
       showAdmin && text('**👑 Admin**'),
       showAdmin && row(
         button(m('hub'), '🏦 Hub fund'),
+        button(cid('admin', 'x', 'home'), '🌍 Game-wide'),
         button(m('settings'), '⚙️ Settings'),
         button(m('sql'), '🛠️ SQL', ButtonStyle.Danger),
       ),

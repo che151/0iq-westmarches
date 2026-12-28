@@ -23,12 +23,14 @@ Needs Node.js 22.13 or newer (any later version, including 26, works). The datab
 | --- | --- | --- |
 | `/help` | Anyone | What the bot does and its commands (DMs also see the DM tools) |
 | `/register` | Anyone | Join the game |
-| `/character add / sheet / list / remove` | Players | Manage your characters and their sheet links |
+| `/character add / sheet / list / remove` | Players | Manage your characters: class, subclass and level (picked from lists) and sheet links |
 | `/inventory [search]` | Players | Your items and gold; search by type (`gem`, `ores`, `herb`...) or name |
 | `/gather [where]` | Players | Use today's action: pick foraging or mining, then a place (with only one open, it rolls right away). A d100 on that place's table decides what you find and how many. A 100 pings the DMs for a secret discovery |
 | `/recipes [search] [craftable]` | Players | Look up recipes by name, result, ingredient or category, with ✅/❌ for what you can make |
 | `/craft [recipe]` | Players | Without a recipe: pick from the recipes you have every ingredient for. Use today's action: takes the ingredients and starts the craft. You're busy until it's done; the result arrives at the reset hour of the finish day, with a DM from the bot |
 | `/contribute [item amount]` | Players | Give items or gold to the hub fund (`all` gives everything of that item). Without an item: a picker of your inventory (search or browse by type, pick several, say how many). Free, doesn't use your action |
+| `/shop` | Players | The shops: buy from their stock, or sell what you have, for gold. Free, doesn't use your action |
+| `/trade [player]` | Players | Offer items and gold for other items and gold. The other player accepts or declines. An offer that asks for nothing is a gift and arrives right away. Free |
 | `/hub [search]` | Anyone | What's in the hub fund, and the top contributors |
 | `/projects [search] [status]` | Anyone | Hub buildings and upgrades: cost (✓ = the fund has enough), status, what has to be built first |
 | `/propose project` | Players with a character | Posts a Yes/No poll to build that project (see "Hub projects" below) |
@@ -40,7 +42,7 @@ Needs Node.js 22.13 or newer (any later version, including 26, works). The datab
 | `/admin` → 🛠️ SQL | Admins | Run one SQL statement: reads show a table, changes ask for confirmation and make a backup first |
 | `/dm panel` | Admins | Post the welcome panel with buttons in the current channel |
 | `/quest new` | DMs | A step-by-step quest form: title, quest giver, description, type, continent, players (a range like `3-5`), suggested level, reward, and a 📅 date picker (day, hour, minutes and your own time zone; everyone sees the time converted to theirs), all optional except the title. **Post** puts it in the announcements channel |
-| `/quest mine` | DMs | Your quests: edit them, see sign-ups, close or reopen them |
+| `/quest list` / `/quest mine` | DMs | Every quest that is on now, or the ones you run. Open one to edit it, see sign-ups, plan rewards, add co-DMs, mark it as played or cancel it |
 | `/dm player player` | DMs | A player's card: gold, items, PCs with sheet links and today's action. Buttons: 🎁 Give (search or browse items by type, pick up to 5 at a time, set how many, add gold, then give the whole list at once), ➖ Take (the same picker, over their inventory), ↩️ Undo action, ⏩ Finish craft. Admins also get ✏️ Rename, 🚫 Ban player, 📒 Log and a menu to ban or delete a PC |
 | `/dm contributions [player]` | DMs | The last 10 contributions to the hub (filter by player from a dropdown). Revert one made by mistake: it goes back to the player, but only if the hub still has all of it, so nothing already spent on a project can be taken back |
 | `/admin` → 🏦 Hub fund | Admins | The hub fund with ➕ Add and ➖ Take, both with the same picker |
@@ -48,6 +50,10 @@ Needs Node.js 22.13 or newer (any later version, including 26, works). The datab
 | `/settings` | Admins | Change settings without a restart: time zone, reset hour, reminder hour, vote share, active days, channels (announcements, staff, quest events), quest event length, role names, backups kept. Stored in the database, they win over `.env` |
 | `/admin` → 💾 Send me a backup | Admins | A fresh copy of the database as a private file |
 | `/admin` → 📦 Items | DMs, admins | Search, create and edit items (name, type, rarity, description), where each comes from (a world place) and which hub project unlocks it and the recipe that makes it |
+| `/admin` → 🏪 Shops | DMs, admins | The shops, what they sell and which project opens them, price changes by item type and origin (buying, selling or both, for some days or until ended), and the last sales. One item's own prices are on its card in 📦 Items |
+| `/admin` → ✨ Discoveries | DMs, admins | Secret discoveries waiting for an answer: give items or gold, or just a text. The player gets a message |
+| `/admin` → 🌍 Game-wide | Admins | An extra action for everyone today or for some days, a pause of the daily action, and shop-wide price changes. Players hear about it in the announcements channel |
+| `/admin` → 🗺️ World → 🧙 Classes | Admins | The classes and subclasses players can pick |
 | `/admin` → 🌿 Gathering | DMs, admins | The places to forage and mine: their d100 tables, name and description, which hub project opens them, and where they are in the world. Also new places and new activities (fishing…) |
 | `/admin` → ➕ New / ✏️ Edit project | DMs, admins | Hub buildings and upgrades: name, level, days, description, effects (free text for now), costs, and which project unlocks it |
 | `/admin` → 🗺️ World | Admins | Continents and the places inside them (any depth) with their type and DM. A place without its own DM is run by its parent's DM. Quests pick a continent, then a place |
@@ -64,6 +70,14 @@ Needs Node.js 22.13 or newer (any later version, including 26, works). The datab
 
 **Quests.** A posted quest has two buttons. **✋ Sign up / change** lets a player pick one of their PCs (or withdraw). **🛡️ Sign-ups (DMs)** shows DMs who signed up, with character names and sheet links, and lets them decline a player. A declined player gets a DM from the bot telling them to talk to the DM directly, and can't sign up again unless a DM allows them back. Everything a button shows is private to whoever pressed it, and the public post updates its sign-up list on its own. Closing a quest stops new sign-ups.
 
+**Running a quest.** Whoever wrote a quest owns it. The owner, the co-DMs they add and admins can change it; other DMs can only look. **🎁 Planned rewards** (items and gold for each player) are only shown to staff. **🏁 It was played** has it all on one screen: who came, what each player gets (starting from the planned rewards, plus extras for one player) and what happened. Finishing gives the loot to the players, not their PCs, and puts the result on the quest board. Each gift can be undone from the staff log. **🚫 Cancel quest** asks for a reason and tells the players. A PC outside the quest's levels can still sign up, with a warning for them and the DM.
+
+**Quest channels.** Each posted quest gets a private channel that only its players, its DM and co-DMs can see (and server administrators, who see everything). It follows the sign-ups by itself. The reminder 24 hours before the session is posted there. When the quest is played or cancelled, the channel becomes read-only, moves to the archive category and is deleted after `QUEST_ROOM_DAYS` days (default 10). The categories are "Quests" and "Quest archive" unless you pick others in `/settings`; the bot makes them if they don't exist. It needs **Manage Channels** and **Manage Roles** (Discord asks for the second to change who sees a channel; the bot never touches roles). Without them quests still work, only without a channel. Set `QUEST_BOARD_CHANNEL_ID` to post quests and results in their own read-only channel.
+
+**Shops and prices.** Every item has a buying price (what players pay) and a selling price (what they get), or none if it isn't traded. The General Store is open from the start with common materials; hub projects open five more. Price changes go on top of the normal prices and add up, and a shop never pays more for something than it charges. Stock never runs out. The starting prices are in `db/data/prices.tsv`, the shops in `shops.tsv` and `shop_items.tsv`.
+
+**Game-wide controls.** With an extra action, players can also gather while a craft is running, but only one craft fits at a time. During a pause nobody can gather, start or resume a craft; running crafts go on and are delivered on time.
+
 **Bans.** A banned player can't use any player command or button (they see the reason, if you gave one); DMs can still manage them. A banned PC can't sign up for quests, doesn't count as a PC for voting, and only an admin can delete it. Bans are undone from the same card.
 
 **Quest events.** When a quest with a session date is posted, the bot also creates a Discord server event (📅 Events at the top of the channel list) with the quest's title, details and a link to the post, so players can press "Interested" and get a reminder. Changing the quest or its date updates the event; removing the date deletes it. Closing sign-ups keeps it (the session still happens). Set `QUEST_EVENT_CHANNEL_ID` to a voice channel to put the events there; otherwise they're "somewhere else" events lasting `QUEST_SESSION_HOURS` (default 4).
@@ -72,17 +86,17 @@ Needs Node.js 22.13 or newer (any later version, including 26, works). The datab
 
 **Evening reminder.** Players can turn it on in `/status`. At `REMINDER_HOUR` (default 20:00) the bot sends them a DM if they haven't used that day's action.
 
-**Unlocked by.** Items, recipes and projects can wait for a hub project. Until that project starts construction they are hidden; while it's being built they show as "🔒 unlocks when X is built"; once it's built they are available. (An item's own unlock takes effect with the shop. When gathering, what counts is the place.)
+**Unlocked by.** Items, recipes, shops, gathering places and projects can wait for a hub project. Until that project starts construction they are hidden; while it's being built they show as "🔒 unlocks when X is built"; once it's built they are available. (An item's own unlock hides it from the shops. When gathering, what counts is the place.) Shops work the same way.
 
 **Gathering places.** Each activity has places, and each place has its own d100 table where a range of rolls gives an item and an amount, e.g. `1-10 Copper Ore x1-3`. Green Coast and Mine level 1 are open from the start. The Ranger's Lodge opens Mistwood (level 1) and Dragonwild (level 2), and the Mine projects open mine levels 2 and 3. 🎲 **Edit table** shows the whole table as text, one line per result; it's only saved if every roll from 1 to 100 has exactly one result. To change just an item or an amount, pick its line from the list.
 
 **Running SQL.** The database is one SQLite file, so you can open a copy with DB Browser for SQLite, or run `sqlite3 westmarches.db` on the server. From Discord, admins can use `/admin` → 🛠️ **SQL**. Reads show a table right away. Anything that would change data shows the statement with a **Run it** button first, and a backup is saved just before it runs.
 
-**The panel:** run `/dm panel` in a channel made for the bot. It posts a welcome card with buttons (👋 Join, 🎲 Actions, 👤 PCs, 🎒 Inventory, 📜 Recipes, 🏦 Hub, 🏛️ Projects, ❓ Help; contributing is under 🏦 Hub) and pins it if it has the Pin Messages permission. Players can do everything from there without learning a single command. Each button opens a private screen for whoever pressed it. The panel keeps working forever, even after the bot restarts.
+**The panel:** run `/dm panel` in a channel made for the bot. It posts a welcome card with buttons (👋 Join, 🎲 Actions, 👤 PCs, 🎒 Inventory, 📜 Recipes, 🏪 Shop, 🔁 Trade, 🏦 Hub, 🏛️ Projects, ❓ Help; contributing is under 🏦 Hub) and pins it if it has the Pin Messages permission. Players can do everything from there without learning a single command. Each button opens a private screen for whoever pressed it. The panel keeps working forever, even after the bot restarts.
 
 Most answers are cards with buttons: page arrows, a 🔍 search form, type and status filters, and shortcuts between screens (e.g. 🎒 Inventory under a gathering result, 🏛️ Projects under the hub fund). `/craft` and the 🔨 button in `/recipes` ask for confirmation before using your action. `/status` has Forage / Mine / Craft buttons when your action is free.
 
-Command answers are always private: they appear in the chat where the command was used, and only that person sees them. Public messages go to the channel in `ANNOUNCEMENTS_CHANNEL_ID`: polls, approved, funded, built and cancelled projects, and the DM ping for a secret discovery. While that setting is empty (testing), they go to the chat where the command was used.
+Command answers are always private: they appear in the chat where the command was used, and only that person sees them. Public messages go to the channel in `ANNOUNCEMENTS_CHANNEL_ID`: polls, approved, funded, built and cancelled projects, game-wide events, and quests (unless they have their own board). A secret discovery is sent to the DM who runs that place in 🗺️ World; if nobody does, the DM role is pinged there. While that setting is empty (testing), they go to the chat where the command was used.
 
 ## Hub projects
 
@@ -144,19 +158,21 @@ Either way, after the first start, run `npm run load-projects` only if you chang
 
 New tables or columns go in `src/db/migrations.js`, never by editing `db/schema.sql` alone. The bot applies them automatically on startup, so an existing `westmarches.db` keeps its players and items.
 
-New items, recipes, projects and gathering places from `db/data/` are added once per update, also on startup (`src/db/catalog.js`; raise `VERSION` there to send out another one). It only adds what's missing and corrects values nobody has changed, so DM edits are kept. Projects already being voted on, approved or built keep their costs. The console lists what it did.
+New items, recipes, projects, gathering places, prices, shops and classes from `db/data/` are added once per update, also on startup (`src/db/catalog.js`; add a step to `UPDATES` there to send out another one). It only adds what's missing and corrects values nobody has changed, so DM edits are kept. Projects already being voted on, approved or built keep their costs. The console lists what it did.
 
 ## How the code is laid out
 
 ```
 db/schema.sql         the tables
-db/data/*.tsv         items, gathering places and their d100 tables, recipes and hub projects (open in any spreadsheet)
+db/data/*.tsv         items, gathering places and their d100 tables, recipes, hub projects, prices, shops and classes (open in any spreadsheet)
 scripts/build-db.js   builds the database from db/
 scripts/load-projects.js  adds new rows of projects.tsv to an existing database
 scripts/backup.js     npm run backup
 scripts/deploy-commands.js
 src/index.js          starts the bot
 src/projectWatch.js   the once-a-minute check of polls, funds and builds
+src/questRooms.js     the private quest channels
+src/questWatch.js     the once-a-minute check of quests: reminders and channels
 src/commands/         one file per slash command: reads input, calls src/game, replies. No rules here.
                       Each also handles its own buttons/forms (handleWidget), by customId "<command>:<action>:..."
 src/ui/kit.js         cards, tables, buttons and page helpers for the replies
@@ -169,6 +185,6 @@ test/                 tests against a temporary database
 
 Open this link (put your `CLIENT_ID` in it) and pick your server:
 
-`https://discord.com/oauth2/authorize?client_id=YOUR_CLIENT_ID&scope=bot%20applications.commands&permissions=580550729468928`
+`https://discord.com/oauth2/authorize?client_id=YOUR_CLIENT_ID&scope=bot%20applications.commands&permissions=580550997904400`
 
-That grants View Channels, Send Messages, Read Message History, Send Polls, and Create/Manage Events (for quest events). A bot that's already in the server can be given **Create Events** and **Manage Events** in Server Settings > Roles instead of being invited again. If `npm run deploy-commands` says "Missing Access", the bot isn't in the server yet or was invited without `applications.commands`.
+That grants View Channels, Send Messages, Read Message History, Send Polls, Create/Manage Events (for quest events), and Manage Channels and Manage Roles (for quest channels). A bot that's already in the server can be given **Create Events**, **Manage Events**, **Manage Channels** and **Manage Roles** in Server Settings > Roles instead of being invited again. If `npm run deploy-commands` says "Missing Access", the bot isn't in the server yet or was invited without `applications.commands`.

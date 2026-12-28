@@ -9,7 +9,7 @@ export const data = new SlashCommandBuilder()
 const PLAYER = [
   ['Getting started', [
     ['/register', 'join the game'],
-    ['/character add', 'add a character (you need one to propose and vote)'],
+    ['/character add', 'add a PC with class and level (you need one to vote, propose and join quests)'],
   ]],
   ['Your daily action (resets at {reset})', [
     ['/gather', 'forage or mine: pick a place, roll a d100 and keep what you find'],
@@ -19,6 +19,8 @@ const PLAYER = [
   ['Your stuff', [
     ['/inventory', 'your items and gold (search by name or type)'],
     ['/recipes', 'what you can make with what you have'],
+    ['/shop', 'buy and sell for gold (free, no action used)'],
+    ['/trade', 'swap items and gold with another player, or give a gift (free)'],
   ]],
   ['The hub', [
     ['/hub', "the common fund and its top contributors"],
@@ -32,11 +34,13 @@ const PLAYER = [
 const DM = [
   ['/admin', 'the staff menu: every DM tool below behind buttons (admins also get the admin tools)'],
   ['/quest new', 'write a quest step by step and post it; players sign up with a button'],
-  ['/quest mine', 'your quests: edit them, see sign-ups, close or reopen them'],
+  ['/quest list · mine', 'every quest on now, or yours: edit, sign-ups, co-DMs, rewards, 🏁 played, cancel'],
   ['/dm player', "a player's card: inventory, PCs and today's action, with buttons to give, take, undo or finish"],
   ['/dm give · take', 'items or gold, e.g. session loot (leave the item empty for a form or their inventory)'],
   ['/admin → 📒 Staff log', 'what DMs did, filtered by player, dates or kind, with ↩️ Undo (DMs see their own and their quests\' and places\' players)'],
-  ['/admin → 📦 Items', 'find, create or edit items; where they come from; which hub project unlocks them (and their recipe)'],
+  ['/admin → 📦 Items', 'find, create or edit items: prices, where they come from, which hub project unlocks them'],
+  ['/admin → 🏪 Shops', 'shops, their stock, and price changes by item type and place'],
+  ['/admin → ✨ Discoveries', 'say what players found with a 100 while gathering'],
   ['/admin → 🌿 Gathering', 'the places to forage and mine, their d100 tables, and which project opens them'],
   ['/admin → ➕ New / ✏️ Edit project', 'hub buildings and upgrades: effects, costs, and which project unlocks them'],
   ['/dm contributions', 'the last 10 hub contributions (filter by player) to revert one made by mistake'],
@@ -51,6 +55,7 @@ const ADMIN = [
   ['/dm player (admin buttons)', 'rename a player, ban or unban them, ban or delete one of their PCs'],
   ['/admin → 📌 Post staff panel', 'post the staff menu in this channel (pin it in a DM-only channel)'],
   ['/settings', 'change channels, reset hour, vote share, active days, role names… right away, no restart'],
+  ['/admin → 🌍 Game-wide', 'extra actions for everyone, or a pause of the daily action'],
   ['/admin → 💾 Send me a backup', 'a fresh copy of the database as a file, only to you'],
   ['/admin → 🗺️ World', 'continents and the places in them, and the DM who runs each'],
   ['/admin → 🏦 Hub fund', 'add items or gold to the hub fund, or take them out'],

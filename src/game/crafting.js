@@ -68,6 +68,9 @@ export function getRecipe(db, id) {
 
 // One craft at a time: a paused one has to be resumed or cancelled before starting another.
 export function assertNoPausedCraft(status) {
+  if (status.craft) { // possible with an extra action left
+    throw new GameError(`You're already crafting **${status.craft.recipe_name}**, and only one craft fits at a time. You can still gather.`);
+  }
   if (status.paused) {
     throw new GameError(`You have a paused craft: **${status.paused.recipe_name}**. ` +
       'Resume or cancel it in `/status` before starting another.');

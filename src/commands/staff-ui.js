@@ -36,11 +36,12 @@ export function form(id, title, fields) {
 // ---- the player card -------------------------------------------------------------------
 
 function todayText(s, now) {
+  if (s.pause && !s.action && !s.craft) return '⏸️ Daily actions are paused for everyone.';
   if (s.craft) return `🔨 Crafting **${s.craft.recipe_name}**, ready in ${formatWait(s.craftReadyAt - now)}.`;
   if (s.paused) return `${s.action ? '✅ Has used the action' : '🟢 Action free'}. ⏸️ Paused craft: **${s.paused.recipe_name}** (${s.paused.days_left}d left).`;
   if (s.action) {
     return `✅ Used today's action: ${s.action.kind === 'craft' ? `crafted ${s.action.recipe_name}`
-      : s.action.item_name ? `gathered ${s.action.qty ?? 1} ${s.action.item_name}` : 'a secret discovery'}.`;
+      : s.action.item_name ? `gathered ${s.action.qty ?? 1} ${s.action.item_name}` : 'a secret discovery'}.${s.canAct ? ` 🎉 ${s.allowed - s.used} extra left.` : ''}`;
   }
   return '🟢 Action still free today.';
 }
