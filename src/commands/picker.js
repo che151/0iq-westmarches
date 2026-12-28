@@ -97,8 +97,10 @@ function sourceRows(db, mode, dest, me) {
 const qtyText = (row, qty) => (row.name === 'Coins' ? formatCoins(qty) : String(qty));
 const id = (mode, dest, action, extra) => cid(MODES[mode].ns, 'pk', action, mode, dest, extra);
 
-export function pickerView(db, userId, mode, dest, notice = null) {
+// `fresh`: start from the mode's own list (init) instead of what was left on it.
+export function pickerView(db, userId, mode, dest, notice = null, { fresh = false } = {}) {
   const m = MODES[mode];
+  if (fresh && m.init) state(userId, mode, dest).items = new Map(m.init(db, userId, dest));
   const s = state(userId, mode, dest);
   const rows = sourceRows(db, mode, dest, userId);
   const byId = new Map(rows.map((r) => [r.id, r]));

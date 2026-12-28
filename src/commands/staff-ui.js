@@ -8,6 +8,7 @@ import { historyView } from './status.js';
 import { getStatus, finishCraftNow, resetAction } from '../game/actions.js';
 import { formatCoins } from '../game/money.js';
 import { listCharacters, requirePlayer } from '../game/players.js';
+import { buildText } from '../game/classes.js';
 import { formatWait } from '../game/time.js';
 import {
   banCharacter, banPlayer, deleteCharacter, getCharacter, getContribution, recentContributions, revertContribution, hubItems, logAction, playerItems,
@@ -53,7 +54,7 @@ export function playerCard(db, discordId, { admin = false, clock, notice = null 
   const goods = items.filter((i) => i.name !== 'Coins');
   const pcs = listCharacters(db, player.id);
   const shown = goods.slice(0, 20);
-  const pcLine = (c) => `• ${c.banned_at ? '🚫 ' : player.left_at ? '💤 ' : ''}**${c.name}**` + (c.sheet_url ? ` · [sheet](<${c.sheet_url}>)` : '') +
+  const pcLine = (c) => `• ${c.banned_at ? '🚫 ' : player.left_at ? '💤 ' : ''}**${c.name}**` + (buildText(c) ? `, ${buildText(c)}` : '') + (c.sheet_url ? ` · [sheet](<${c.sheet_url}>)` : '') +
     (c.banned_at ? ` · banned${c.ban_reason ? `: ${c.ban_reason}` : ''}` : '');
 
   const pcMenu = admin && pcs.length ? new StringSelectMenuBuilder().setCustomId(cid('dm', 'pc', discordId))

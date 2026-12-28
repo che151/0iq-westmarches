@@ -4,7 +4,7 @@ import { listLocations } from './world.js';
 import { addItem, findItem, getQty, isCoins, removeItem } from './inventory.js';
 import { addToHub, hubQty, removeFromHub } from './hub.js';
 import { parseCoins, formatCoins } from './money.js';
-import { requirePlayer } from './players.js';
+import { LEAVE_QUESTS, requirePlayer } from './players.js';
 import { transaction } from '../db/index.js';
 
 // ---- the log ----------------------------------------------------------------------
@@ -29,8 +29,8 @@ export function recentLog(db, { page = 0, size = 15, target = null, from = null,
     const mine = listLocations(db).filter((l) => l.effective_dm === viewer).map((l) => l.id);
     where.push(`(actor_id = ? OR target_id IN (SELECT p.discord_id FROM quest_signups s
       JOIN quests q ON q.id = s.quest_id JOIN players p ON p.id = s.player_id
-      WHERE q.dm_discord_id = ? OR q.location_id IN (${mine.map(() => '?').join(',') || 'NULL'})))`);
-    args.push(viewer, viewer, ...mine);
+      WHERE q.dm_discord_id = ? OR q.id IN (SELECT quest_id FROM quest_dms WHERE discord_id = ?) OR q.location_id IN (${mine.map(() => '?').join(',') || 'NULL'})))`);
+    args.push(viewer, viewer, viewer, ...mine);
   }
   const w = where.length ? `WHERE ${where.join(' AND ')}` : '';
   const total = db.prepare(`SELECT COUNT(*) AS n FROM staff_log ${w}`).get(...args).n;
@@ -196,7 +196,7 @@ export function unbanCharacter(db, id) {
 export function deleteCharacter(db, id) {
   return transaction(db, () => {
     const c = getCharacter(db, id);
-    db.prepare('DELETE FROM quest_signups WHERE character_id = ?').run(c.id);
+    db.prepare(LEAVE_QUESTS).run(c.id);
     db.prepare('DELETE FROM characters WHERE id = ?').run(c.id);
     return c;
   });

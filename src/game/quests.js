@@ -1,6 +1,8 @@
 // The quest board: DMs write a quest (draft), post it, players sign up with one of their PCs,
 // and DMs can see who signed up and deny someone.
 import { GameError } from './errors.js';
+import { addItem } from './inventory.js';
+import { logAction, showQty } from './staff.js';
 import { locationLabel } from './world.js';
 import { listCharacters, requirePlayer } from './players.js';
 import { wallClock, localTimeToDate } from './time.js';
@@ -72,14 +74,15 @@ const EDITABLE = ['title', 'giver', 'description', 'type', 'continent', 'min_pla
 
 export function updateQuest(db, id, fields) {
   const q = getQuest(db, id);
+  if (q.ended) throw new GameError('That quest is over, so it can\'t be changed any more.');
   const set = Object.entries(fields).filter(([k]) => EDITABLE.includes(k));
   if (!set.length) return q;
   for (const [k, v] of set) {
     const clean = typeof v === 'string' ? (v.trim() || null) : v;
     db.prepare(`UPDATE quests SET ${k} = ? WHERE id = ?`).run(clean, q.id);
   }
-  // a new date gets its own week-before reminder
-  if (getQuest(db, id).session_at !== q.session_at) db.prepare('UPDATE quests SET cap_reminder_sent = 0 WHERE id = ?').run(q.id);
+  // a new date gets its own reminders
+  if (getQuest(db, id).session_at !== q.session_at) db.prepare('UPDATE quests SET cap_reminder_sent = 0, day_reminder_sent = 0 WHERE id = ?').run(q.id);
   return getQuest(db, id);
 }
 
@@ -150,7 +153,7 @@ export function setSessionPart(db, id, part, value, defaultTz, now = new Date())
 }
 
 export function clearSession(db, id) {
-  db.prepare('UPDATE quests SET session_at = NULL, cap_reminder_sent = 0 WHERE id = ?').run(getQuest(db, id).id);
+  db.prepare('UPDATE quests SET session_at = NULL, cap_reminder_sent = 0, day_reminder_sent = 0 WHERE id = ?').run(getQuest(db, id).id);
   return getQuest(db, id);
 }
 
@@ -164,6 +167,7 @@ export function markPosted(db, id, { channelId, messageId }) {
 export function setOpen(db, id, open) {
   const q = getQuest(db, id);
   if (q.status === 'draft') throw new GameError("That quest hasn't been posted yet.");
+  if (q.ended) throw new GameError('That quest is over.');
   db.prepare('UPDATE quests SET status = ? WHERE id = ?').run(open ? 'open' : 'closed', q.id);
   return getQuest(db, id);
 }
@@ -174,16 +178,151 @@ export function deleteDraft(db, id) {
   db.prepare('DELETE FROM quests WHERE id = ?').run(q.id);
 }
 
-// Quests of one DM: drafts and posted ones, newest first.
-export function questsOf(db, dmDiscordId) {
-  return db.prepare('SELECT * FROM quests WHERE dm_discord_id = ? ORDER BY id DESC LIMIT 25').all(dmDiscordId);
+// ---- Who runs it: its owner (who wrote it), co-DMs, and admins. Other DMs can only look. ------
+
+export const coDms = (db, questId) => db.prepare('SELECT discord_id FROM quest_dms WHERE quest_id = ? ORDER BY rowid').all(Number(questId)).map((r) => r.discord_id);
+
+export const canManage = (db, q, { me, admin }) => admin || q.dm_discord_id === me || coDms(db, q.id).includes(me);
+
+export function requireManage(db, questId, who) {
+  const q = getQuest(db, questId);
+  if (!canManage(db, q, who)) throw new GameError(`Only <@${q.dm_discord_id}>, the quest's co-DMs and admins can do that.`);
+  return q;
+}
+
+// Only the owner and admins choose the co-DMs.
+export function setCoDm(db, questId, discordId, on, who) {
+  const q = getQuest(db, questId);
+  if (!who.admin && q.dm_discord_id !== who.me) throw new GameError("Only the quest's owner or an admin can change its co-DMs.");
+  if (on && discordId === q.dm_discord_id) throw new GameError('They already run this quest.');
+  if (on && coDms(db, q.id).length >= 5) throw new GameError('A quest can have at most 5 co-DMs.');
+  db.prepare(on ? 'INSERT OR IGNORE INTO quest_dms (quest_id, discord_id) VALUES (?, ?)'
+    : 'DELETE FROM quest_dms WHERE quest_id = ? AND discord_id = ?').run(q.id, discordId);
+  return q;
+}
+
+// The staff quest list. 'active': every posted quest still on, plus this DM's drafts, soonest session first.
+// 'mine': everything they run. 'past': played and cancelled ones.
+export function questList(db, me, which = 'active') {
+  const mine = '(dm_discord_id = $me OR id IN (SELECT quest_id FROM quest_dms WHERE discord_id = $me))';
+  const where = {
+    active: `ended IS NULL AND (status != 'draft' OR ${mine}) ORDER BY session_at IS NULL, session_at, id DESC`,
+    mine: `${mine} ORDER BY ended IS NOT NULL, id DESC`,
+    past: `ended IS NOT NULL AND $me = $me ORDER BY ended_at DESC`,
+  }[which];
+  return db.prepare(`SELECT * FROM quests WHERE ${where} LIMIT 25`).all({ $me: me }).map((q) => ({ ...q }));
+}
+
+// ---- Rewards: planned in advance, given when the quest is played -----------------------------
+
+// `playerId` null: what everyone who came gets. Otherwise one player's extra.
+export function getRewards(db, questId, playerId = null) {
+  return db.prepare(`SELECT i.id, i.name, r.qty FROM quest_rewards r JOIN items i ON i.id = r.item_id
+    WHERE r.quest_id = ? AND r.player_id IS ? ORDER BY i.name = 'Coins' DESC, i.name`).all(Number(questId), playerId).map((r) => ({ ...r }));
+}
+
+export function setRewards(db, questId, playerId, list) {
+  return transaction(db, () => {
+    const q = getQuest(db, questId);
+    if (q.ended) throw new GameError('That quest is over: its rewards were already given.');
+    if (playerId != null && !signups(db, q.id).some((s) => s.player_id === playerId)) throw new GameError('That player is not signed up.');
+    db.prepare('DELETE FROM quest_rewards WHERE quest_id = ? AND player_id IS ?').run(q.id, playerId);
+    for (const [itemId, qty] of list) db.prepare('INSERT INTO quest_rewards (quest_id, player_id, item_id, qty) VALUES (?, ?, ?, ?)').run(q.id, playerId, itemId, qty);
+    return q;
+  });
+}
+
+export const rewardText = (list) => list.map((i) => showQty(i, i.qty)).join(', ');
+
+// ---- The end: played or cancelled ------------------------------------------------------------
+
+function requireRunning(db, questId) {
+  const q = getQuest(db, questId);
+  if (q.status === 'draft') throw new GameError("That quest hasn't been posted yet.");
+  if (q.ended) throw new GameError(`That quest was already ${q.ended}.`);
+  return q;
+}
+
+// Who came. Until someone says otherwise, everyone who signed up and wasn't declined did.
+export const attendees = (db, questId) => signups(db, questId).filter((s) => s.status === 'in' && s.attended !== 0);
+
+export function setAttendance(db, questId, playerIds) {
+  return transaction(db, () => {
+    const q = requireRunning(db, questId);
+    const came = new Set(playerIds.map(Number));
+    for (const s of signups(db, q.id)) {
+      db.prepare('UPDATE quest_signups SET attended = ? WHERE quest_id = ? AND player_id = ?').run(came.has(s.player_id) ? 1 : 0, q.id, s.player_id);
+    }
+    return q;
+  });
+}
+
+// What each player who came gets: everyone's rewards plus their own extra, added up.
+export function lootPlan(db, questId) {
+  const all = getRewards(db, questId);
+  return attendees(db, questId).map((s) => {
+    const items = new Map();
+    for (const i of [...all, ...getRewards(db, questId, s.player_id)]) items.set(i.id, { ...i, qty: (items.get(i.id)?.qty ?? 0) + i.qty });
+    return { ...s, items: [...items.values()] };
+  });
+}
+
+export function setOutcome(db, questId, outcome) {
+  const q = getQuest(db, questId);
+  db.prepare('UPDATE quests SET outcome = ? WHERE id = ?').run(String(outcome ?? '').trim().slice(0, 1000) || null, q.id);
+  return getQuest(db, questId);
+}
+
+// Marks the quest as played and gives the loot to the players (not the PCs). Each gift goes in the
+// staff log, so it can be undone from there. Returns { quest, loot }.
+export function finishQuest(db, questId, actorId, now = new Date()) {
+  return transaction(db, () => {
+    const q = requireRunning(db, questId);
+    const loot = lootPlan(db, q.id);
+    setAttendance(db, q.id, loot.map((l) => l.player_id));
+    for (const l of loot) {
+      for (const i of l.items) addItem(db, l.player_id, i.id, i.qty);
+      if (l.items.length) {
+        logAction(db, actorId, 'quest loot', { target: l.discord_id, details: `${rewardText(l.items)} (${q.title})`,
+          undo: { type: 'give', player: l.discord_id, items: l.items.map((i) => [i.id, i.qty]) } });
+      }
+    }
+    // extras for people who didn't come after all weren't given, so they don't stay in the records
+    db.prepare(`DELETE FROM quest_rewards WHERE quest_id = ? AND player_id IS NOT NULL
+      AND player_id NOT IN (SELECT player_id FROM quest_signups WHERE quest_id = ? AND attended = 1)`).run(q.id, q.id);
+    db.prepare("UPDATE quests SET status = 'closed', ended = 'played', ended_at = ? WHERE id = ?").run(now.toISOString(), q.id);
+    logAction(db, actorId, 'quest played', { details: q.title });
+    return { quest: getQuest(db, q.id), loot };
+  });
+}
+
+export function cancelQuest(db, questId, actorId, reason = null, now = new Date()) {
+  return transaction(db, () => {
+    const q = requireRunning(db, questId);
+    db.prepare("UPDATE quests SET status = 'closed', ended = 'cancelled', ended_at = ?, cancel_reason = ? WHERE id = ?")
+      .run(now.toISOString(), String(reason ?? '').trim().slice(0, 300) || null, q.id);
+    logAction(db, actorId, 'quest cancel', { details: q.title + (reason?.trim() ? `: ${reason.trim()}` : '') });
+    return { quest: getQuest(db, q.id), players: signups(db, q.id).filter((s) => s.status === 'in') };
+  });
+}
+
+// Quests still on whose session starts within a day. Marks them as reminded.
+export function dueDayReminders(db, now = new Date()) {
+  return transaction(db, () => {
+    const due = db.prepare(`SELECT * FROM quests WHERE ended IS NULL AND status != 'draft' AND day_reminder_sent = 0
+      AND session_at > ? AND session_at <= ?`).all(now.toISOString(), new Date(now.getTime() + 86400000).toISOString());
+    for (const q of due) db.prepare('UPDATE quests SET day_reminder_sent = 1 WHERE id = ?').run(q.id);
+    return due.map((q) => ({ ...q, players: signups(db, q.id).filter((s) => s.status === 'in') }));
+  });
 }
 
 // ---- Sign-ups --------------------------------------------------------------------
 
 export function signups(db, questId) {
-  return db.prepare(`SELECT s.*, p.discord_id, p.name AS player_name, p.left_at, c.name AS character_name, c.sheet_url
+  return db.prepare(`SELECT s.*, p.discord_id, p.name AS player_name, p.left_at, p.banned_at, c.name AS character_name, c.sheet_url,
+      c.level, k.name AS class_name, b.name AS subclass_name
     FROM quest_signups s JOIN players p ON p.id = s.player_id LEFT JOIN characters c ON c.id = s.character_id
+    LEFT JOIN classes k ON k.id = c.class_id LEFT JOIN classes b ON b.id = c.subclass_id
     WHERE s.quest_id = ? ORDER BY s.signed_at, s.player_id`).all(Number(questId));
 }
 
@@ -194,8 +333,17 @@ export function mySignup(db, questId, discordId) {
 // What the Sign up button needs to know about this person.
 export function signupState(db, questId, discordId) {
   const quest = getQuest(db, questId);
+  if (quest.ended) throw new GameError(`This quest was ${quest.ended === 'played' ? 'already played' : 'cancelled'}.`);
   const player = requirePlayer(db, discordId);
   return { quest, player, characters: listCharacters(db, player.id), signup: mySignup(db, questId, discordId) };
+}
+
+// A PC outside the quest's levels can still sign up; players and the DM see this next to it.
+export function levelWarning(q, level) {
+  const range = formatRange(q.min_level, q.max_level);
+  if (!range) return null;
+  if (level == null) return `no level set (this quest is for level ${range})`;
+  return level < (q.min_level ?? 1) || level > (q.max_level ?? 20) ? `level ${level}, and this quest is for level ${range}` : null;
 }
 
 export function signUp(db, questId, discordId, characterId) {
@@ -223,7 +371,7 @@ export function withdraw(db, questId, discordId) {
 }
 
 export function deny(db, questId, playerId) {
-  const quest = getQuest(db, questId);
+  const quest = requireRunning(db, questId);
   const s = signups(db, questId).find((x) => x.player_id === Number(playerId));
   if (!s) throw new GameError('That player is not signed up.');
   db.prepare("UPDATE quest_signups SET status = 'denied' WHERE quest_id = ? AND player_id = ?").run(quest.id, s.player_id);
@@ -232,7 +380,7 @@ export function deny(db, questId, playerId) {
 
 // Undo a denial: they're back on the list.
 export function allow(db, questId, playerId) {
-  const quest = getQuest(db, questId);
+  const quest = requireRunning(db, questId);
   db.prepare("UPDATE quest_signups SET status = 'in' WHERE quest_id = ? AND player_id = ?").run(quest.id, Number(playerId));
   return quest;
 }
@@ -252,7 +400,7 @@ export function checkCap(db, questId, now = new Date()) {
   return transaction(db, () => {
     const q = getQuest(db, questId);
     const count = countIn(db, q.id);
-    const over = q.status !== 'draft' && q.max_players != null && count > q.max_players;
+    const over = q.status !== 'draft' && !q.ended && q.max_players != null && count > q.max_players;
     if (!over) {
       if (q.over_cap_notified) db.prepare('UPDATE quests SET over_cap_notified = 0 WHERE id = ?').run(q.id);
       return null;

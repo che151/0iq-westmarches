@@ -1,7 +1,9 @@
-// Checks that run with the once-a-minute tick: over-full quest reminders a week before the session,
+// Checks that run with the once-a-minute tick: over-full quest reminders a week before the session, the
+// 24-hour reminder for its players, who can see the quest channels,
 // and, once a day, which players have left the Discord server.
 import { RESTJSONErrorCodes } from 'discord.js';
-import { dueCapReminders } from './game/quests.js';
+import { dueCapReminders, dueDayReminders } from './game/quests.js';
+import { roomTick, sayInRoom } from './questRooms.js';
 import { markLeft } from './game/players.js';
 
 const ts = (iso, style) => `<t:${Math.floor(Date.parse(iso) / 1000)}:${style}>`;
@@ -21,7 +23,22 @@ export async function notifyOverCap(client, config, { quest: q, count }, { remin
   return Boolean(sent);
 }
 
-export async function questTick(client, { db, config }) {
+// The day before the session: a reminder in the quest's channel, or by DM if it doesn't have one.
+async function dayReminder(client, ctx, q) {
+  const people = [...new Set([q.dm_discord_id, ...q.players.map((p) => p.discord_id)])];
+  const text = `⏰ **${q.title}** starts ${ts(q.session_at, 'R')} (${ts(q.session_at, 'f')}).`;
+  if (await sayInRoom(client, ctx, q.id, `${text}\n${people.map((id) => `<@${id}>`).join(' ')}`, people)) return;
+  const url = postUrl(q, ctx.config.guildId);
+  for (const id of people) {
+    const user = await client.users.fetch(id).catch(() => null);
+    await user?.send(url ? `${text}\n${url}` : text).catch(() => {}); // they may have DMs closed
+  }
+}
+
+export async function questTick(client, ctx) {
+  const { db, config } = ctx;
+  for (const q of dueDayReminders(db)) await dayReminder(client, ctx, q);
+  await roomTick(client, ctx);
   for (const r of dueCapReminders(db)) await notifyOverCap(client, config, r, { reminder: true });
 }
 

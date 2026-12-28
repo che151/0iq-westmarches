@@ -4,7 +4,7 @@ import {
   TextInputBuilder, TextInputStyle,
 } from 'discord.js';
 import { ButtonStyle, button, card, cid, COLORS, line, row, text, view } from '../ui/kit.js';
-import { changedKeys, getSettingDef, setSetting, SETTINGS, showSetting } from '../game/settings.js';
+import { changedKeys, getSettingDef, isChannel, setSetting, SETTINGS, showSetting } from '../game/settings.js';
 import { logAction } from '../game/staff.js';
 import { requireAdmin } from './util.js';
 
@@ -31,14 +31,14 @@ export function settingsView(db, config, notice = null) {
 
 function channelView(db, config, def) {
   const select = new ChannelSelectMenuBuilder().setCustomId(cid('settings', 'chan', def.key))
-    .setPlaceholder('Pick a channel…')
-    .setChannelTypes(def.type === 'voice' ? [ChannelType.GuildVoice, ChannelType.GuildStageVoice]
+    .setPlaceholder(def.type === 'category' ? 'Pick a category…' : 'Pick a channel…')
+    .setChannelTypes(def.type === 'category' ? [ChannelType.GuildCategory] : def.type === 'voice' ? [ChannelType.GuildVoice, ChannelType.GuildStageVoice]
       : [ChannelType.GuildText, ChannelType.GuildAnnouncement]);
   return view(
     card(COLORS.blue, text(`## ⚙️ ${def.label}\nNow: **${showSetting(def, config[def.key])}**`)),
     row(select),
     row(
-      button(cid('settings', 'clear', def.key), 'No channel'),
+      button(cid('settings', 'clear', def.key), def.type === 'category' ? 'Let the bot make it' : 'No channel'),
       button(cid('settings', 'env', def.key), 'Use the .env value'),
       button(cid('settings', 'open'), '◀ Back'),
     ),
@@ -75,7 +75,7 @@ export async function handleWidget(interaction, { db, config, clock }) {
     case 'open': return show(settingsView(db, config));
     case 'pick': {
       const def = getSettingDef(interaction.values[0]);
-      if (def.type === 'channel' || def.type === 'voice') return show(channelView(db, config, def));
+      if (isChannel(def)) return show(channelView(db, config, def));
       return interaction.showModal(textModal(config, def));
     }
     case 'chan': return save(interaction.values[0]);

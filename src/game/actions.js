@@ -88,6 +88,7 @@ export function resetAction(db, discordId, { now = new Date(), timezone, resetHo
         db.prepare('DELETE FROM player_inventory WHERE player_id = ? AND item_id = ? AND qty = 0').run(pid, a.item_id);
       }
     }
+    db.prepare('DELETE FROM discoveries WHERE action_id = ? AND resolved_at IS NULL').run(a.id);
     db.prepare('DELETE FROM actions WHERE id = ?').run(a.id);
     return { player: status.player, action: a };
   });

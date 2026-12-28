@@ -272,6 +272,57 @@ export const migrations = [
       );
       CREATE INDEX trades_open ON trades(status, to_id);`,
   },
+  {
+    version: 15,
+    name: 'classes, quest results and channels, secret discoveries',
+    // The classes are filled in from db/data/ (see src/db/catalog.js).
+    sql: `
+      CREATE TABLE classes (                -- classes, and their subclasses (parent_id = the class)
+        id        INTEGER PRIMARY KEY,
+        name      TEXT NOT NULL,
+        parent_id INTEGER REFERENCES classes(id)
+      );
+      CREATE UNIQUE INDEX classes_name ON classes(lower(name), ifnull(parent_id, 0));
+      ALTER TABLE characters ADD COLUMN level INTEGER CHECK (level BETWEEN 1 AND 20);
+      ALTER TABLE characters ADD COLUMN class_id INTEGER REFERENCES classes(id);
+      ALTER TABLE characters ADD COLUMN subclass_id INTEGER REFERENCES classes(id);
+
+      ALTER TABLE quests ADD COLUMN ended TEXT CHECK (ended IN ('played','cancelled'));  -- NULL = still on
+      ALTER TABLE quests ADD COLUMN ended_at TEXT;            -- ISO
+      ALTER TABLE quests ADD COLUMN cancel_reason TEXT;
+      ALTER TABLE quests ADD COLUMN outcome TEXT;             -- what happened, shown on the quest
+      ALTER TABLE quests ADD COLUMN day_reminder_sent INTEGER NOT NULL DEFAULT 0;  -- the 24-hour reminder went out
+      ALTER TABLE quests ADD COLUMN room_id TEXT;             -- its private channel
+      ALTER TABLE quests ADD COLUMN room_access TEXT;         -- who can see it now: Discord ids, comma-separated
+      ALTER TABLE quests ADD COLUMN room_delete_at TEXT;      -- ISO; set once it's in the archive
+      -- quests whose session is already past or within a day don't get a late reminder after the update
+      UPDATE quests SET day_reminder_sent = 1 WHERE session_at IS NOT NULL
+        AND session_at <= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '+1 day');
+      ALTER TABLE quest_signups ADD COLUMN attended INTEGER;  -- 1 played, 0 didn't come; NULL = not said yet
+      CREATE TABLE quest_dms (              -- co-DMs: they manage the quest like its owner
+        quest_id   INTEGER NOT NULL REFERENCES quests(id) ON DELETE CASCADE,
+        discord_id TEXT NOT NULL,
+        PRIMARY KEY (quest_id, discord_id)
+      );
+      CREATE TABLE quest_rewards (          -- planned until it's played, then what was given
+        quest_id  INTEGER NOT NULL REFERENCES quests(id) ON DELETE CASCADE,
+        player_id INTEGER REFERENCES players(id),   -- NULL = everyone who came gets this
+        item_id   INTEGER NOT NULL REFERENCES items(id),
+        qty       INTEGER NOT NULL CHECK (qty > 0)
+      );
+      CREATE UNIQUE INDEX quest_rewards_line ON quest_rewards(quest_id, ifnull(player_id, 0), item_id);
+
+      CREATE TABLE discoveries (            -- secret discoveries (a 100 while gathering) for a DM to resolve
+        id          INTEGER PRIMARY KEY,
+        player_id   INTEGER NOT NULL REFERENCES players(id),
+        action_id   INTEGER REFERENCES actions(id) ON DELETE SET NULL,
+        area_id     INTEGER REFERENCES areas(id) ON DELETE SET NULL,
+        found_at    TEXT NOT NULL,          -- ISO
+        resolved_at TEXT,                   -- ISO; NULL = open
+        resolved_by TEXT,                   -- Discord id
+        result      TEXT                    -- what they got, or were told
+      );`,
+  },
 ];
 
 export function migrate(db) {

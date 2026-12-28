@@ -12,6 +12,8 @@ import { itemsWidget } from './items.js';
 import { worldWidget } from './world.js';
 import { logWidget } from './log.js';
 import { areasWidget } from './areas.js';
+import { classesWidget } from './classes.js';
+import { discoveriesWidget } from './discoveries.js';
 import { shopsWidget } from './shops-admin.js';
 
 // /admin opens the staff menu (DMs see their tools, admins see everything). The same menu can be
@@ -68,6 +70,8 @@ export async function handleWidget(interaction, ctx) {
   if (action === 'lg') return logWidget(interaction, ctx);
   if (action === 'it') return itemsWidget(interaction, ctx);
   if (action === 'g') return areasWidget(interaction, ctx);
+  if (action === 'd') return discoveriesWidget(interaction, ctx);
+  if (action === 'c') return classesWidget(interaction, ctx);
   if (action === 's') return shopsWidget(interaction, ctx);
   if (action === 'w') return worldWidget(interaction, ctx);
   requireAdmin(interaction, config);

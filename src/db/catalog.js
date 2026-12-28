@@ -9,7 +9,7 @@ import { parseCoins } from '../game/money.js';
 import { findItem } from '../game/inventory.js';
 
 // One entry per update of db/data/ that existing databases should get. Add new ones at the end.
-const UPDATES = [loadGathering, loadShops];
+const UPDATES = [loadGathering, loadShops, loadClasses];
 
 // What earlier versions shipped, to tell "never touched" from "a DM changed it".
 const OLD_COSTS = {
@@ -186,12 +186,23 @@ function loadShops(db) {
   return report;
 }
 
+// Update 3: the character classes and their subclasses.
+function loadClasses(db) {
+  const insert = db.prepare('INSERT INTO classes (name, parent_id) VALUES (?, ?)');
+  const rows = readTsv('classes.tsv');
+  for (const r of rows) {
+    const id = insert.run(r.class, null).lastInsertRowid;
+    for (const name of r.subclasses.split('; ')) insert.run(name, id);
+  }
+  return { classes: rows.length };
+}
+
 export function describeUpdate(r) {
   return [r.items && `${r.items} new items`, r.recipes && `${r.recipes} new recipes`, r.areas && `${r.areas} gathering places`,
     r.projects?.length && `${r.projects.length} new projects`,
     r.recipesChanged?.length && `new recipe costs: ${r.recipesChanged.join(', ')}`,
     r.costsChanged?.length && `new project costs: ${r.costsChanged.join(', ')}`,
-    r.prices && `${r.prices} item prices`, r.shops && `${r.shops} shops`,
+    r.prices && `${r.prices} item prices`, r.shops && `${r.shops} shops`, r.classes && `${r.classes} classes`,
     r.costsKept?.length && `project costs left as they are (changed by a DM, or already voted on): ${r.costsKept.join(', ')}`,
   ].filter(Boolean).join('; ');
 }

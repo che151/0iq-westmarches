@@ -60,10 +60,12 @@ export function gather(db, discordId, activityKey, {
     if (!entry) throw new GameError(`**${area.name}** isn't ready yet: its table has no result for some rolls. Your action wasn't used. Please tell a DM.`);
     const item = entry.item_id ? db.prepare('SELECT id, name, rarity, category, description FROM items WHERE id = ?').get(entry.item_id) : null;
     const qty = item ? amount(entry.qty_min, entry.qty_max) : 0;
-    db.prepare(`INSERT INTO actions (player_id, game_date, kind, source, area_id, item_id, qty)
-      VALUES (?, ?, 'gather', ?, ?, ?, ?)`).run(status.player.id, status.today, activity.key, area.id, item?.id ?? null, qty);
+    const actionId = db.prepare(`INSERT INTO actions (player_id, game_date, kind, source, area_id, item_id, qty)
+      VALUES (?, ?, 'gather', ?, ?, ?, ?)`).run(status.player.id, status.today, activity.key, area.id, item?.id ?? null, qty).lastInsertRowid;
     if (item) addItem(db, status.player.id, item.id, qty);
-    return { player: status.player, activity, area, roll: n, qty, resetAt: status.resetAt, item: item && { ...item }, secret: !item };
+    const discovery = item ? null : db.prepare('INSERT INTO discoveries (player_id, action_id, area_id, found_at) VALUES (?, ?, ?, ?)')
+      .run(status.player.id, actionId, area.id, now.toISOString()).lastInsertRowid;
+    return { player: status.player, activity, area, discoveryId: discovery, roll: n, qty, resetAt: status.resetAt, item: item && { ...item }, secret: !item };
   });
 }
 

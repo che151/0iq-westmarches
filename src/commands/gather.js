@@ -3,6 +3,7 @@ import { SlashCommandBuilder } from 'discord.js';
 import { gather, getActivity, getArea, listActivities, listAreas } from '../game/gather.js';
 import { getStatus, assertCanAct } from '../game/actions.js';
 import { getQty } from '../game/inventory.js';
+import { effectiveDm } from '../game/world.js';
 import { lockedText } from '../game/unlocks.js';
 import { ButtonStyle, button, card, cid, COLORS, open, row, text, view } from '../ui/kit.js';
 
@@ -58,6 +59,21 @@ async function activityView(interaction, ctx, activityKey) {
   return placesView(db, a.key);
 }
 
+// Lets the DM who runs that place know (or all DMs, if nobody runs it or their DMs are closed),
+// without saying anything about the find itself. It also waits in /admin → ✨ Discoveries.
+async function tellDm(interaction, { db, config, announce }, r) {
+  const message = `✨ ${interaction.user} rolled a **${r.roll}** (${r.activity.name}, ${r.area.name}). Secret discovery!`;
+  const dm = effectiveDm(db, r.area.location_id);
+  if (dm) {
+    const user = await interaction.client.users.fetch(dm).catch(() => null);
+    const sent = await user?.send(`${message}\nOnly you got this message. Say what they found in \`/admin\` → ✨ Discoveries.`)
+      .then(() => true).catch(() => false);
+    if (sent) return;
+  }
+  const dmRole = interaction.guild?.roles.cache.find((role) => role.name === config.dmRoleName);
+  await announce(interaction.channelId, { content: `${dmRole ?? 'DMs'}: ${message}`, allowedMentions: { roles: dmRole ? [dmRole.id] : [] } }).catch(() => {});
+}
+
 // Gathers there and returns the result screen.
 async function resultView(interaction, { db, config, clock, announce }, area) {
   const r = gather(db, interaction.user.id, area.activity, { areaId: area.id, now: new Date(), ...clock });
@@ -66,12 +82,7 @@ async function resultView(interaction, { db, config, clock, announce }, area) {
   const shortcuts = row(open('inventory'), open('recipes'));
 
   if (r.secret) {
-    const dmRole = interaction.guild?.roles.cache.find((role) => role.name === config.dmRoleName);
-    // Let the DMs know, without saying anything about the find itself.
-    await announce(interaction.channelId, {
-      content: `✨ ${dmRole ?? 'DMs'}: ${interaction.user} rolled a **${r.roll}** (${r.activity.name}, ${r.area.name}). Secret discovery!`,
-      allowedMentions: { roles: dmRole ? [dmRole.id] : [] },
-    }).catch(() => {});
+    await tellDm(interaction, { db, config, announce }, r);
     return view(card(COLORS.gold,
       text(`${title}
 You rolled a **${r.roll}**… ✨ **Secret discovery!**
