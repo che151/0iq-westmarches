@@ -4,7 +4,8 @@ import { listLocations } from './world.js';
 import { addItem, findItem, getQty, isCoins, removeItem } from './inventory.js';
 import { addToHub, hubQty, removeFromHub } from './hub.js';
 import { parseCoins, formatCoins } from './money.js';
-import { LEAVE_QUESTS, requirePlayer } from './players.js';
+import { changeLevel } from './classes.js';
+import { BUILD, LEAVE_QUESTS, requirePlayer } from './players.js';
 import { transaction } from '../db/index.js';
 
 // ---- the log ----------------------------------------------------------------------
@@ -102,6 +103,13 @@ export function undoEntry(db, id, { actorId, admin = false }) {
       case 'unban player': banPlayer(db, u.player, u.reason ?? null); done = 'banned again'; break;
       case 'ban PC': done = `unbanned ${unbanCharacter(db, u.pc).name}`; break;
       case 'unban PC': done = `banned ${banCharacter(db, u.pc, u.reason ?? null).name} again`; break;
+      case 'level': {
+        const c = getCharacter(db, u.pc);
+        const back = Math.min(20, Math.max(1, c.level - u.by));
+        changeLevel(db, c.id, back);
+        done = `${c.name} is level ${back} again`;
+        break;
+      }
       case 'rename player': renamePlayer(db, u.player, u.old); done = `renamed back to ${u.old}`; break;
       default: throw new GameError("That kind of entry can't be undone.");
     }
@@ -171,7 +179,7 @@ export function unbanPlayer(db, discordId) {
 }
 
 export function getCharacter(db, id) {
-  const c = db.prepare(`SELECT c.*, p.discord_id, p.name AS player_name FROM characters c
+  const c = db.prepare(`SELECT c.*, ${BUILD}, p.discord_id, p.name AS player_name FROM characters c
     JOIN players p ON p.id = c.player_id WHERE c.id = ?`).get(Number(id));
   if (!c) throw new GameError('That PC no longer exists.');
   return c;

@@ -10,6 +10,8 @@ import { ButtonStyle, button, card, cid, COLORS, line, note, open, row, text, vi
 import { addMode, clearPicked, pickedItems, pickerView, pickerWidget } from './picker.js';
 import { showQty } from '../game/staff.js';
 import { form } from './staff-ui.js';
+import { dmTradeWidget } from './trade-dm.js';
+import { requireDm } from './util.js';
 
 export const data = new SlashCommandBuilder()
   .setName('trade')
@@ -38,7 +40,7 @@ const other = (t, me) => (t.from_discord === me ? t.to_discord : t.from_discord)
 export function tradesView(db, me, notice = null) {
   const { incoming, outgoing, past } = tradesOf(db, me);
   const section = (title, list) => list.length && text(`**${title}**\n${list.map((t) =>
-    `\`#${t.id}\` <@${other(t, me)}>: ${terms(t, me)}${t.note ? ` · *${t.note}*` : ''} · ${ago(t.created_at)}`).join('\n')}`.slice(0, 1300));
+    `\`#${t.id}\` <@${other(t, me)}>${t.shop_name ? ` (${t.shop_name})` : ''}: ${terms(t, me)}${t.note ? ` · *${t.note}*` : ''} · ${ago(t.created_at)}`).join('\n')}`.slice(0, 1300));
   const icon = { accepted: '✅', declined: '❌', cancelled: '🚫', expired: '⌛' };
   const waiting = [...incoming, ...outgoing];
   return view(
@@ -66,6 +68,11 @@ function offerView(db, id, me, notice = null) {
     row(answerButtons(t, me), button(tr('home'), '◀ Trades')),
   );
 }
+
+// The offer as the other player gets it, by DM or in a conversation. `from`: a DM's shop, or whoever offers.
+const offerMessage = (t, from = `<@${t.from_discord}>`) => ({
+  content: `🔁 <@${t.to_discord}>, ${from} offers you a trade: ${terms(t, t.to_discord)}.${t.note ? `\n*${t.note}*` : ''}`.slice(0, 1900),
+  components: [row(answerButtons(t, t.to_discord), open('trade'))] });
 
 const answerButtons = (t, me) => (t.status !== 'open' ? [] : t.to_discord === me
   ? [button(tr('yes', t.id), '✅ Accept', ButtonStyle.Success), button(tr('no', t.id), '❌ Decline', ButtonStyle.Danger)]
@@ -104,6 +111,10 @@ export async function handleWidget(interaction, ctx) {
   const { db } = ctx;
   const [, action, arg] = interaction.customId.split(':');
   const me = interaction.user.id;
+  if (action.startsWith('dm')) {
+    requireDm(interaction, ctx.config);
+    return dmTradeWidget(interaction, ctx, { offerMessage });
+  }
   switch (action) {
     case 'open': return interaction.reply(tradesView(db, me));
     case 'home': return interaction.update(tradesView(db, me));
@@ -124,7 +135,7 @@ export async function handleWidget(interaction, ctx) {
       const extra = t.note ? `\n*${t.note}*` : '';
       const sent = await tell(interaction, arg, gift
         ? note(`🎁 <@${me}> gave you **${listOf(t.give)}**.${extra}`.slice(0, 1900), 'inventory', 'trade')
-        : { content: `🔁 <@${me}> offers you a trade: ${terms(t, arg)}.${extra}`.slice(0, 1900), components: [row(answerButtons(t, arg), open('trade'))] });
+        : offerMessage(t));
       return interaction.update(tradesView(db, me, (gift ? `🎁 You gave <@${arg}> **${listOf(t.give)}**.` : `✉️ Offer sent to <@${arg}>.`) +
         (sent ? '' : ` I couldn't DM them, so tell them${gift ? '' : ' to look in 🔁 Trade'}.`)));
     }
@@ -134,7 +145,8 @@ export async function handleWidget(interaction, ctx) {
       // a message in DMs is a plain one: it can't turn into a card, so its text just changes
       const inDm = !interaction.message?.flags?.has?.(64);
       const done = t.status === 'accepted' ? `✅ Done: ${terms(t, me)}.` : `Trade ${what}.`;
-      if (inDm) await interaction.update({ content: `🔁 Trade with <@${other(t, me)}>. ${done}`.slice(0, 1900), components: [row(open('inventory'), open('trade'))] });
+      if (inDm) await interaction.update({ content: `🔁 Trade between <@${t.to_discord}> and ${t.shop_name ? `**${t.shop_name}**` : `<@${t.from_discord}>`}. ${t.chat_id ? `<@${t.to_discord}>: ` : ''}${done}`.slice(0, 1900),
+        components: [row(open('inventory'), open('trade'))], allowedMentions: { parse: [] } });
       else await interaction.update(tradesView(db, me, done));
       await tell(interaction, other(t, me), note(`🔁 <@${me}> ${what} ${t.status === 'cancelled' ? 'their' : 'your'} trade offer: ${terms(t, other(t, me))}.`.slice(0, 1900), 'inventory', 'trade'));
       return undefined;

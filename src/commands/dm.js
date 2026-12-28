@@ -16,9 +16,10 @@ import { nextReset } from '../game/time.js';
 import { fundProjects, tellWaiting } from '../projectWatch.js';
 import { changeNotice, logAction, showQty, takeFromPlayer } from '../game/staff.js';
 import {
-  CONTRIB_ACTIONS, contributionsView, contributionWidget, form, PLAYER_ACTIONS, playerCard, playerWidget,
+  CONTRIB_ACTIONS, contributionsView, contributionWidget, form, levelUpAnswer, pickLevelUp, PLAYER_ACTIONS, playerCard, playerWidget,
 } from './staff-ui.js';
 import { pickerView, pickerWidget } from './picker.js';
+import { listCharacters, requirePlayer } from '../game/players.js';
 
 const target = (o) => o.setName('player').setDescription('Which player').setRequired(true);
 const item = (o) => o.setName('item').setDescription('Item name, or "gold"').setRequired(true).setAutocomplete(true);
@@ -40,6 +41,8 @@ export const data = new SlashCommandBuilder()
     .addUserOption(target).addStringOption(optional(item)).addStringOption(optional(amount)).addStringOption(reason))
   .addSubcommand((s) => s.setName('take').setDescription('Take items or gold from a player (leave item empty to pick from their inventory)')
     .addUserOption(target).addStringOption(optional(item)).addStringOption(optional(amount)).addStringOption(reason))
+  .addSubcommand((s) => s.setName('level-up').setDescription('Level up a PC and tell its player (or set the level on the card)')
+    .addUserOption(target))
   .addSubcommand((s) => s.setName('finish-craft')
     .setDescription("Finish a player's running craft right now (for testing or story reasons)")
     .addUserOption(target))
@@ -97,6 +100,10 @@ export async function execute(interaction, ctx) {
   if (sub === 'contributions') return interaction.reply(contributionsView(db, user?.id ?? null));
   const admin = isAdmin(interaction, config);
   if (sub === 'player') return interaction.reply(playerCard(db, user.id, { admin, clock }));
+  if (sub === 'level-up') {
+    const pcs = listCharacters(db, requirePlayer(db, user.id, 'That player').id);
+    return interaction.reply(pcs.length === 1 && pcs[0].level ? await levelUpAnswer(interaction, db, pcs[0].id, admin) : pickLevelUp(db, user.id));
+  }
   if ((sub === 'give' || sub === 'take') && !interaction.options.getString('item')) {
     // no item: the form to give, or the player's inventory to pick from
     return interaction.reply(pickerView(db, interaction.user.id, sub, user.id));

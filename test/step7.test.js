@@ -54,10 +54,10 @@ test('buying and selling move gold and items, all or nothing', (t) => {
   const r = buy(db, '1', store.id, [[log.id, 3]], 900);
   assert.deepEqual([r.total, r.gold, has(db, 'Log')], [900, 100, 3]);
   assert.throws(() => buy(db, '1', store.id, [[item(db, '+1 Weapon').id, 1]]), /isn't for sale/);
-  assert.throws(() => sell(db, '1', [[log.id, 4]]), /Not enough Log/);
+  assert.throws(() => sell(db, '1', store.id, [[log.id, 4]]), /Not enough Log/);
   assert.equal(has(db, 'Log'), 3);
-  assert.equal(sell(db, '1', [[log.id, 3]]).total, 360);
-  assert.throws(() => sell(db, '1', [[log.id, 1]]), /don't buy/);
+  assert.equal(sell(db, '1', store.id, [[log.id, 3]]).total, 360);
+  assert.throws(() => sell(db, '1', store.id, [[log.id, 1]]), /doesn't buy/);
   assert.equal(db.prepare('SELECT count(*) AS n FROM shop_sales').get().n, 2);
   assert.throws(() => buy(db, '1', store.id, [[log.id, 1]], 250), /prices just changed/);
 });
@@ -90,7 +90,7 @@ test('one price, unlocked items and projects that open a shop', (t) => {
   const i = setPrices(db, log.id, { buy: '1,250 gp', sell: '' });
   assert.deepEqual([i.buy_price, i.sell_price], [125000, null]);
   dmGive(db, '1', 'Log', '1');
-  assert.equal(sellable(db, '1').length, 0);
+  assert.equal(sellable(db, '1', shop(db, 'General Store').id).length, 0);
   setUnlockedBy(db, 'items', log.id, findProject(db, 'Lighthouse').id);
   assert.ok(!shopStock(db, shop(db, 'General Store').id).some((x) => x.name === 'Log'));
   assert.throws(() => removeProject(db, 'Docks level 1'), /unlocks Dockside Traders/);
@@ -111,9 +111,9 @@ test('the shop screens: buy and sell with the picker', async (t) => {
   assert.match(v.text, /2 Log · 6 gp[\s\S]*Total: 6 gp/);
   v = await press(shopCommand, ctx, `shop:pk:go:buy:${store.id}`, me);
   assert.match(v.text, /You bought \*\*2 Log\*\* for \*\*6 gp\*\*\. You have 14 gp left/);
-  await press(shopCommand, ctx, 'shop:pk:open:sell:all', me);
-  await press(shopCommand, ctx, `shop:pk:qty:sell:all:${log.id}`, { ...me, fields: { [`q${log.id}`]: 'all' } });
-  v = await press(shopCommand, ctx, 'shop:pk:go:sell:all', me);
+  await press(shopCommand, ctx, `shop:pk:open:sell:${store.id}`, me);
+  await press(shopCommand, ctx, `shop:pk:qty:sell:${store.id}:${log.id}`, { ...me, fields: { [`q${log.id}`]: 'all' } });
+  v = await press(shopCommand, ctx, `shop:pk:go:sell:${store.id}`, me);
   assert.match(v.text, /You sold \*\*2 Log\*\* for \*\*2 gp 4 sp\*\*/);
 });
 

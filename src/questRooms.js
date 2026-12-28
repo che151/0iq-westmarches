@@ -2,14 +2,9 @@
 // co-DMs see it (per-person permissions, no roles). When the quest is over it becomes read-only, moves to the
 // archive category, and is deleted some days later.
 // The bot needs Manage Channels and Manage Roles (Discord asks for it to change who sees a channel).
-import { ChannelType, OverwriteType, PermissionFlagsBits as P } from 'discord.js';
+import { ChannelType } from 'discord.js';
 import { coDms, getQuest, signups } from './game/quests.js';
-
-const SEE = [P.ViewChannel, P.ReadMessageHistory];
-const TALK = [...SEE, P.SendMessages];
-const why = (err) => ([50001, 50013].includes(err.code) ? 'I need the **Manage Channels** and **Manage Roles** permissions'
-  : err.code === 30013 ? 'the server has reached its channel limit'
-    : err.code === 50035 ? 'that category is full (Discord allows 50 channels in one)' : err.message);
+import { category, fetchRoom, getGuild, inTurn, overwrites, slug, why } from './rooms.js';
 
 // Discord ids of everyone who should see the quest's channel now.
 export function roomMembers(db, q) {
@@ -17,52 +12,14 @@ export function roomMembers(db, q) {
   return [...new Set([q.dm_discord_id, ...coDms(db, q.id), ...players])];
 }
 
-const overwrites = (guild, botId, members, { readOnly = false } = {}) => [
-  { id: guild.id, type: OverwriteType.Role, deny: [P.ViewChannel] },
-  { id: botId, type: OverwriteType.Member, allow: TALK },
-  ...members.map((id) => ({ id, type: OverwriteType.Member, ...(readOnly ? { allow: SEE, deny: [P.SendMessages] } : { allow: TALK }) })),
-];
+const channelName = (q) => slug(q.title ?? 'quest') || `quest-${q.id}`;
 
-// "The Drowned Lighthouse" -> "the-drowned-lighthouse"
-const channelName = (q) => (q.title ?? 'quest').toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, '-')
-  .replace(/^-+|-+$/g, '').slice(0, 80) || `quest-${q.id}`;
-
-// The category from the settings, else one with that name, made if there is none.
-async function category(guild, id, name) {
-  if (id) {
-    const c = await guild.channels.fetch(id).catch(() => null);
-    if (c) return c;
-  }
-  const all = await guild.channels.fetch();
-  const found = all.find((c) => c?.type === ChannelType.GuildCategory && c.name.toLowerCase() === name.toLowerCase());
-  return found ?? guild.channels.create({ name, type: ChannelType.GuildCategory });
-}
-
-const getGuild = (client, config) => (config.guildId ? client.guilds.fetch(config.guildId) : null);
-
-// Null = there is none, or someone deleted it.
-async function getRoom(guild, q) {
-  if (!q.room_id) return null;
-  try {
-    return await guild.channels.fetch(q.room_id);
-  } catch (err) {
-    if (err.code === 10003) return null; // Unknown Channel
-    throw err;
-  }
-}
-
-// One change at a time per quest, so two quick sign-ups don't make two channels.
-const queue = new Map();
-function inTurn(questId, job) {
-  const next = (queue.get(questId) ?? Promise.resolve()).then(job, job);
-  queue.set(questId, next.catch(() => {}));
-  return next;
-}
+const getRoom = (guild, q) => fetchRoom(guild, q.room_id);
 
 // Makes the channel if the quest doesn't have one (`create`), and lets in exactly the right people.
 // Returns a short note for the DM, or null.
 export function syncRoom(client, { db, config }, questId, { create = true } = {}) {
-  return inTurn(Number(questId), async () => {
+  return inTurn(`quest ${questId}`, async () => {
     const q = getQuest(db, questId);
     if (q.status === 'draft' || q.ended) return null;
     const members = roomMembers(db, q);
@@ -117,7 +74,7 @@ export async function sayInRoom(client, { db, config }, questId, content, users 
 
 // The quest is over: the channel becomes read-only, moves to the archive and gets a deletion date.
 export function archiveRoom(client, { db, config }, questId, now = new Date()) {
-  return inTurn(Number(questId), async () => {
+  return inTurn(`quest ${questId}`, async () => {
     const q = getQuest(db, questId);
     if (!q.room_id || q.room_delete_at) return null;
     const deleteAt = new Date(now.getTime() + config.questRoomDays * 86400000);

@@ -8,7 +8,7 @@ import { historyView } from './status.js';
 import { getStatus, finishCraftNow, resetAction } from '../game/actions.js';
 import { formatCoins } from '../game/money.js';
 import { listCharacters, requirePlayer } from '../game/players.js';
-import { buildText } from '../game/classes.js';
+import { buildText, levelUp, setLevel } from '../game/classes.js';
 import { formatWait } from '../game/time.js';
 import {
   banCharacter, banPlayer, deleteCharacter, getCharacter, getContribution, recentContributions, revertContribution, hubItems, logAction, playerItems,
@@ -58,8 +58,8 @@ export function playerCard(db, discordId, { admin = false, clock, notice = null 
   const pcLine = (c) => `• ${c.banned_at ? '🚫 ' : player.left_at ? '💤 ' : ''}**${c.name}**` + (buildText(c) ? `, ${buildText(c)}` : '') + (c.sheet_url ? ` · [sheet](<${c.sheet_url}>)` : '') +
     (c.banned_at ? ` · banned${c.ban_reason ? `: ${c.ban_reason}` : ''}` : '');
 
-  const pcMenu = admin && pcs.length ? new StringSelectMenuBuilder().setCustomId(cid('dm', 'pc', discordId))
-    .setPlaceholder('Manage a PC (ban, delete)…')
+  const pcMenu = pcs.length ? new StringSelectMenuBuilder().setCustomId(cid('dm', 'pc', discordId))
+    .setPlaceholder(admin ? 'A PC: level, ban, delete…' : 'Change the level of a PC…')
     .addOptions(pcs.slice(0, 25).map((c) => ({ label: `${c.banned_at ? '🚫 ' : ''}${c.name}`.slice(0, 100), value: String(c.id) }))) : null;
 
   return view(
@@ -94,15 +94,43 @@ export function playerCard(db, discordId, { admin = false, clock, notice = null 
   );
 }
 
-function pcView(db, discordId, id, notice = null) {
+// Tells a player their PC went up. Returns whether the message arrived.
+export async function tellLevelUp(client, c, why = null) {
+  const user = await client.users.fetch(c.discord_id).catch(() => null);
+  const message = { content: `⬆️ **${c.name}** leveled up${why ? ` after **${why}**` : ''}: now **level ${c.level}**! Remember to update the character sheet` +
+    `${c.sheet_url ? `: <${c.sheet_url}>` : ''}.`,
+  components: [row(button(cid('character', 'openpc', c.id), `👤 ${c.name}`.slice(0, 80), ButtonStyle.Primary))] };
+  return Boolean(await user?.send(message).then(() => true).catch(() => false));
+}
+
+// Levels up a PC, tells its player and shows its card.
+export async function levelUpAnswer(interaction, db, id, admin) {
+  const c = levelUp(db, id, interaction.user.id);
+  const sent = await tellLevelUp(interaction.client, c);
+  return pcView(db, c.discord_id, c.id, admin, `⬆️ Now level ${c.level}.${sent ? ' The player got a message.' : " I couldn't DM the player, so tell them yourself."}`);
+}
+
+// Which PC of a player to level up, for /dm level-up.
+export function pickLevelUp(db, discordId) {
+  const pcs = listCharacters(db, requirePlayer(db, discordId, 'That player').id);
+  return view(card(COLORS.blue, text(`## ⬆️ Level up which PC of <@${discordId}>?${pcs.length ? '' : '\n*They have no PCs.*'}`)),
+    pcs.length && row(new StringSelectMenuBuilder().setCustomId(cid('dm', 'pclevel', discordId)).setPlaceholder('Pick a PC…')
+      .addOptions(pcs.slice(0, 25).map((c) => ({ label: c.name.slice(0, 100), value: String(c.id), description: buildText(c)?.slice(0, 100) ?? 'no level yet' })))));
+}
+
+function pcView(db, discordId, id, admin, notice = null) {
   const c = getCharacter(db, id);
   return view(
     card(c.banned_at ? COLORS.red : COLORS.blue,
       text(`## 👤 ${c.name}\nPlayed by <@${c.discord_id}>` + (c.sheet_url ? ` · [sheet](<${c.sheet_url}>)` : '') +
-        (notice ? `\n${notice}` : '') +
+        (notice ? `\n${notice}` : '') + `\n${buildText(c) ?? '*No level set yet.*'}` +
         (c.banned_at ? `\n🚫 **Banned** since ${ts(c.banned_at, 'D')}${c.ban_reason ? `: ${c.ban_reason}` : ''}. ` +
           "They can't sign up for quests and don't count as a PC for voting." : ''))),
     row(
+      button(cid('dm', 'pcup', discordId, c.id), '⬆️ Level up', ButtonStyle.Success, !c.level || c.level >= 20),
+      button(cid('dm', 'pcset', discordId, c.id), '✏️ Set the level', ButtonStyle.Primary),
+      !admin && button(cid('dm', 'card', discordId), '◀ Back')),
+    admin && row(
       c.banned_at ? button(cid('dm', 'pcunban', discordId, c.id), '✅ Unban', ButtonStyle.Success)
         : button(cid('dm', 'pcban', discordId, c.id), '🚫 Ban', ButtonStyle.Danger),
       button(cid('dm', 'pcdel', discordId, c.id), '🗑️ Delete', ButtonStyle.Danger),
@@ -138,8 +166,8 @@ export function hubAdminView(db, notice = null) {
 // ---- /dm widgets ------------------------------------------------------------------------------
 
 export const PLAYER_ACTIONS = new Set(['card', 'give', 'take', 'reset', 'finish',
-  'rename', 'renameform', 'ban', 'banform', 'unban', 'pc', 'pcban', 'pcbanform', 'pcunban', 'pcdel', 'pcdelyes', 'log', 'history']);
-const ADMIN_ONLY = new Set(['rename', 'renameform', 'ban', 'banform', 'unban', 'pc', 'pcban', 'pcbanform', 'pcunban',
+  'rename', 'renameform', 'ban', 'banform', 'unban', 'pc', 'pcup', 'pcset', 'pcsetform', 'pclevel', 'pcban', 'pcbanform', 'pcunban', 'pcdel', 'pcdelyes', 'log', 'history']);
+const ADMIN_ONLY = new Set(['rename', 'renameform', 'ban', 'banform', 'unban', 'pcban', 'pcbanform', 'pcunban',
   'pcdel', 'pcdelyes']);
 
 export async function playerWidget(interaction, { db, config, clock }) {
@@ -194,19 +222,32 @@ export async function playerWidget(interaction, { db, config, clock }) {
       log('unban player', null, { type: 'unban player', player: target, reason });
       return back('✅ Unbanned.');
     }
-    case 'pc': return interaction.update(pcView(db, target, interaction.values[0]));
+    case 'pc': return interaction.update(pcView(db, target, interaction.values[0], admin));
+    case 'pcup': return interaction.update(await levelUpAnswer(interaction, db, extra, admin));
+    case 'pclevel': return interaction.update(await levelUpAnswer(interaction, db, interaction.values[0], admin));
+    case 'pcset': {
+      const c = getCharacter(db, extra);
+      return interaction.showModal(form(cid('dm', 'pcsetform', target, c.id), `Level of ${c.name}`, [['level', 'Total level, 1 to 20', { value: c.level, max: 2 }]]));
+    }
+    case 'pcsetform': {
+      const c = setLevel(db, extra, f('level'), me);
+      const user = await interaction.client.users.fetch(c.discord_id).catch(() => null);
+      const sent = c.old === c.level || await user?.send(`✏️ A DM set **${c.name}** to **level ${c.level}**${c.old ? ` (it was ${c.old})` : ''}. Remember to update the character sheet.`)
+        .then(() => true).catch(() => false);
+      return interaction.update(pcView(db, target, extra, admin, `✏️ Now level ${c.level}.${sent ? '' : " I couldn't DM the player, so tell them yourself."}`));
+    }
     case 'pcban': return interaction.showModal(form(cid('dm', 'pcbanform', target, extra), 'Ban this PC',
       [['reason', 'Reason (shown to the player)', { required: false, max: 200, long: true }]]));
     case 'pcbanform': {
       const c = banCharacter(db, extra, f('reason'));
       log('ban PC', c.name + (c.ban_reason ? `: ${c.ban_reason}` : ''), { type: 'ban PC', pc: c.id });
-      return interaction.update(pcView(db, target, extra, '🚫 Banned.'));
+      return interaction.update(pcView(db, target, extra, admin, '🚫 Banned.'));
     }
     case 'pcunban': {
       const reason = getCharacter(db, extra).ban_reason;
       const c = unbanCharacter(db, extra);
       log('unban PC', c.name, { type: 'unban PC', pc: c.id, reason });
-      return interaction.update(pcView(db, target, extra, '✅ Unbanned.'));
+      return interaction.update(pcView(db, target, extra, admin, '✅ Unbanned.'));
     }
     case 'pcdel': {
       const c = getCharacter(db, extra);

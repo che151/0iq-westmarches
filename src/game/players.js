@@ -30,9 +30,13 @@ function checkSheetUrl(url) {
   return parsed.toString();
 }
 
+// The classes of the PC `c` in a query, as people read them: "Fighter (Champion) / Wizard".
+export const BUILD = `(SELECT group_concat(t, ' / ') FROM (SELECT k.name || ifnull(' (' || b.name || ')', '') AS t
+    FROM character_classes cc JOIN classes k ON k.id = cc.class_id LEFT JOIN classes b ON b.id = cc.subclass_id
+    WHERE cc.character_id = c.id ORDER BY cc.rowid)) AS build`;
+
 export function listCharacters(db, playerId) {
-  return db.prepare(`SELECT c.*, k.name AS class_name, s.name AS subclass_name FROM characters c
-    LEFT JOIN classes k ON k.id = c.class_id LEFT JOIN classes s ON s.id = c.subclass_id
+  return db.prepare(`SELECT c.*, ${BUILD} FROM characters c
     WHERE c.player_id = ? ORDER BY c.name`).all(playerId);
 }
 

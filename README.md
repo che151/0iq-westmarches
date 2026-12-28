@@ -23,13 +23,15 @@ Needs Node.js 22.13 or newer (any later version, including 26, works). The datab
 | --- | --- | --- |
 | `/help` | Anyone | What the bot does and its commands (DMs also see the DM tools) |
 | `/register` | Anyone | Join the game |
-| `/character add / sheet / list / remove` | Players | Manage your characters: class, subclass and level (picked from lists) and sheet links |
+| `/character add / sheet / list / remove` | Players | Manage your characters: level, classes and subclasses (picked from lists, multiclassing too) and sheet links. Players set the level once; after that only DMs change it, and the bot only keeps the total, not the levels in each class |
+| `/dm level-up <player>` | DMs, admins | A PC goes up a level and its player gets a message to update the sheet. Also on the player card, where the level can be corrected. When a quest is marked as played, ⬆️ Level up does it for everyone who came |
 | `/inventory [search]` | Players | Your items and gold; search by type (`gem`, `ores`, `herb`...) or name |
 | `/gather [where]` | Players | Use today's action: pick foraging or mining, then a place (with only one open, it rolls right away). A d100 on that place's table decides what you find and how many. A 100 pings the DMs for a secret discovery |
 | `/recipes [search] [craftable]` | Players | Look up recipes by name, result, ingredient or category, with ✅/❌ for what you can make |
 | `/craft [recipe]` | Players | Without a recipe: pick from the recipes you have every ingredient for. Use today's action: takes the ingredients and starts the craft. You're busy until it's done; the result arrives at the reset hour of the finish day, with a DM from the bot |
 | `/contribute [item amount]` | Players | Give items or gold to the hub fund (`all` gives everything of that item). Without an item: a picker of your inventory (search or browse by type, pick several, say how many). Free, doesn't use your action |
 | `/shop` | Players | The shops: buy from their stock, or sell what you have, for gold. Free, doesn't use your action |
+| `/chat` | Players | Your conversations in character and your invitations. Start one from 🏪 Shop with 🗣️ Haggle or 🙋 Ask for help |
 | `/trade [player]` | Players | Offer items and gold for other items and gold. The other player accepts or declines. An offer that asks for nothing is a gift and arrives right away. Free |
 | `/hub [search]` | Anyone | What's in the hub fund, and the top contributors |
 | `/projects [search] [status]` | Anyone | Hub buildings and upgrades: cost (✓ = the fund has enough), status, what has to be built first |
@@ -50,7 +52,9 @@ Needs Node.js 22.13 or newer (any later version, including 26, works). The datab
 | `/settings` | Admins | Change settings without a restart: time zone, reset hour, reminder hour, vote share, active days, channels (announcements, staff, quest events), quest event length, role names, backups kept. Stored in the database, they win over `.env` |
 | `/admin` → 💾 Send me a backup | Admins | A fresh copy of the database as a private file |
 | `/admin` → 📦 Items | DMs, admins | Search, create and edit items (name, type, rarity, description), where each comes from (a world place) and which hub project unlocks it and the recipe that makes it |
-| `/admin` → 🏪 Shops | DMs, admins | The shops, what they sell and which project opens them, price changes by item type and origin (buying, selling or both, for some days or until ended), and the last sales. One item's own prices are on its card in 📦 Items |
+| `/admin` → 🤝 Trade | DMs, admins | Offer a player any items and gold for others, with or without a shop, and take offers back |
+| `/admin` → 💬 Conversations | DMs, admins | Shop requests to take (one, or every one from a shop or player), and ✉️ writing to players in character: a letter, telepathy, a dream… Each gets a private channel, with 🛡️ DM tools in it: trades, adding or removing players, handing it over, closing |
+| `/admin` → 🏪 Shops | DMs, admins | The shops, what they sell, how many are left and which project opens them, weekly restocking, price changes by item type, origin and shop (buying, selling or both, for some days or until ended), and the last sales. One item's own prices are on its card in 📦 Items |
 | `/admin` → ✨ Discoveries | DMs, admins | Secret discoveries waiting for an answer: give items or gold, or just a text. The player gets a message |
 | `/admin` → 🌍 Game-wide | Admins | An extra action for everyone today or for some days, a pause of the daily action, and shop-wide price changes. Players hear about it in the announcements channel |
 | `/admin` → 🗺️ World → 🧙 Classes | Admins | The classes and subclasses players can pick |
@@ -74,7 +78,7 @@ Needs Node.js 22.13 or newer (any later version, including 26, works). The datab
 
 **Quest channels.** Each posted quest gets a private channel that only its players, its DM and co-DMs can see (and server administrators, who see everything). It follows the sign-ups by itself. The reminder 24 hours before the session is posted there. When the quest is played or cancelled, the channel becomes read-only, moves to the archive category and is deleted after `QUEST_ROOM_DAYS` days (default 10). The categories are "Quests" and "Quest archive" unless you pick others in `/settings`; the bot makes them if they don't exist. It needs **Manage Channels** and **Manage Roles** (Discord asks for the second to change who sees a channel; the bot never touches roles). Without them quests still work, only without a channel. Set `QUEST_BOARD_CHANNEL_ID` to post quests and results in their own read-only channel.
 
-**Shops and prices.** Every item has a buying price (what players pay) and a selling price (what they get), or none if it isn't traded. The General Store is open from the start with common materials; hub projects open five more. Price changes go on top of the normal prices and add up, and a shop never pays more for something than it charges. Stock never runs out. The starting prices are in `db/data/prices.tsv`, the shops in `shops.tsv` and `shop_items.tsv`.
+**Shops and prices.** Every item has a buying price (what players pay) and a selling price (what they get), or none if it isn't traded. The General Store is open from the start with common materials; hub projects open five more. Price changes go on top of the normal prices and add up, and a shop never pays more for something than it charges. Each item in a shop can have a limited stock (`shop_items.stock`; empty/NULL = unlimited, which is how everything starts). It also has a weekly change and a maximum: every Monday at the daily reset, `+5` restocks five (up to the maximum) and `-10` means other customers bought ten (down to 0). A stock above the maximum isn't thrown away, and Mondays the bot was off are made up for. DMs set all three on the shop's card, for one item or many at once; in the stock box `12` sets it, `+5` adds and `unlimited` stops counting. Players pick which shop they sell to, and what they sell there goes on its shelf. The starting prices are in `db/data/prices.tsv`, the shops in `shops.tsv` and `shop_items.tsv`.
 
 **Game-wide controls.** With an extra action, players can also gather while a craft is running, but only one craft fits at a time. During a pause nobody can gather, start or resume a craft; running crafts go on and are delivered on time.
 
@@ -85,6 +89,13 @@ Needs Node.js 22.13 or newer (any later version, including 26, works). The datab
 **Pausing and cancelling a craft.** Pausing gives today's action back, so today doesn't count towards the craft; resuming uses that day's action. You can only have one craft, running or paused. Cancelling returns every ingredient on the game day it was started, or within 6 hours of starting if that ends later. After that it returns 60% of each ingredient, rounded up. Cancelling also frees today's action.
 
 **Evening reminder.** Players can turn it on in `/status`. At `REMINDER_HOUR` (default 20:00) the bot sends them a DM if they haven't used that day's action.
+
+**Conversations in character.** From a shop, a player can haggle or ask for help. The request is posted in the channel set as `CHAT_REQUESTS_CHANNEL_ID` (empty: the staff channel) with buttons for DMs: take it, or take every request from that shop or that player, now and in the future. Once a DM has it, the bot makes a private channel for that player, the DMs and the admins. DMs start the same kind of channel by writing to players (✉️ in `/admin` → 💬 Conversations).
+- A player inside can invite others: a DM approves first, then the invited player says yes or no.
+- 🛡️ DM tools → 🤝 Propose a trade sends a trade offer into the channel, e.g. after haggling. It's the DMs' trade wizard: they can offer and ask for anything, and if they pick a shop its stock follows. The player can only accept if they have what's asked.
+- When the player who asked (or the last player in a letter) presses 🏁 I'm done, the players stop seeing the channel right away. The DM confirms, which deletes it, or brings them back.
+- After 48 hours without messages the DM is asked to close it. 24 hours later without messages the bot deletes it. The bot only looks at when the last message was written, it never reads messages.
+- The channels go in a "Conversations" category (or the one in `/settings`) and need the same permissions as quest channels.
 
 **Unlocked by.** Items, recipes, shops, gathering places and projects can wait for a hub project. Until that project starts construction they are hidden; while it's being built they show as "🔒 unlocks when X is built"; once it's built they are available. (An item's own unlock hides it from the shops. When gathering, what counts is the place.) Shops work the same way.
 
@@ -172,6 +183,8 @@ scripts/deploy-commands.js
 src/index.js          starts the bot
 src/projectWatch.js   the once-a-minute check of polls, funds and builds
 src/questRooms.js     the private quest channels
+src/chatRooms.js      the private channels for conversations in character
+src/rooms.js          what both kinds of channels share
 src/questWatch.js     the once-a-minute check of quests: reminders and channels
 src/commands/         one file per slash command: reads input, calls src/game, replies. No rules here.
                       Each also handles its own buttons/forms (handleWidget), by customId "<command>:<action>:..."

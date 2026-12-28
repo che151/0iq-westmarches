@@ -17,6 +17,8 @@ import { makeAnnouncer } from './announce.js';
 import { note } from './ui/kit.js';
 import { makeReporter } from './report.js';
 import { loadSettings } from './game/settings.js';
+import { chatTick } from './chatRooms.js';
+import { weeklyRestock } from './game/shop.js';
 import { membershipSweep, questTick } from './questWatch.js';
 
 requireConfig('token');
@@ -76,6 +78,17 @@ async function tick() {
     await questTick(client, ctx);
   } catch (err) {
     await report('Quest check failed', err);
+  }
+  try {
+    await chatTick(client, ctx);
+  } catch (err) {
+    await report('Conversation check failed', err);
+  }
+  try {
+    const n = weeklyRestock(db, { now: new Date(), ...clock });
+    if (n != null) console.log(`Weekly shop stock change: ${n} items`);
+  } catch (err) {
+    await report('The weekly shop stock change failed', err);
   }
   try {
     await membershipSweep(client, ctx);

@@ -341,6 +341,113 @@ export const migrations = [
       DROP INDEX one_action_per_day;
       CREATE INDEX actions_day ON actions(player_id, game_date);`,
   },
+  {
+    version: 17,
+    name: 'limited stock, conversations and trades with DMs',
+    sql: `
+      ALTER TABLE shop_items ADD COLUMN stock INTEGER CHECK (stock >= 0);  -- how many are left; NULL = unlimited, 0 = sold out
+      ALTER TABLE shop_items ADD COLUMN weekly INTEGER NOT NULL DEFAULT 0;  -- every Monday the stock changes by this: +5 restocks, -10 other customers buy
+      ALTER TABLE shop_items ADD COLUMN max_stock INTEGER CHECK (max_stock >= 0);  -- the weekly change never fills it above this; NULL = no maximum
+
+      CREATE TABLE chats (                  -- a private in-character conversation between players and a DM
+        id           INTEGER PRIMARY KEY,
+        kind         TEXT NOT NULL CHECK (kind IN ('haggle','help','letter')),  -- asked at a shop, or started by a DM
+        shop_id      INTEGER REFERENCES shops(id) ON DELETE SET NULL,
+        player_id    INTEGER NOT NULL REFERENCES players(id),  -- who asked, or who the DM wrote to
+        title        TEXT NOT NULL,         -- "Haggling at General Store", "A moldy letter"
+        opening      TEXT NOT NULL,         -- what they asked, or what the letter says
+        dm_id        TEXT,                  -- Discord id of the assigned DM; NULL = nobody took it yet
+        status       TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','resolved','closed')),
+                                            -- resolved: the players are done, the DM still has to confirm
+        created_by   TEXT NOT NULL,         -- Discord id
+        created_at   TEXT NOT NULL,         -- ISO
+        active_at    TEXT NOT NULL,         -- ISO: the last message we know of
+        warned_at    TEXT,                  -- ISO: when the DM was told nobody is writing
+        room_id      TEXT,                  -- the Discord channel
+        room_access  TEXT,                  -- who it was last opened to
+        bot_message  TEXT,                  -- the bot's own last message there: it doesn't count as activity
+        post_channel TEXT,                  -- the request post in the DMs' channel
+        post_message TEXT,
+        closed_at    TEXT,                  -- ISO
+        closed_why   TEXT
+      );
+      CREATE TABLE chat_members (           -- its players
+        chat_id   INTEGER NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+        player_id INTEGER NOT NULL REFERENCES players(id),
+        status    TEXT NOT NULL CHECK (status IN ('asked','invited','in','out')),
+                                            -- asked: a DM has to approve; invited: the player has to say yes
+        PRIMARY KEY (chat_id, player_id)
+      );
+      CREATE TABLE chat_defaults (          -- this DM takes every request from a shop, or from a player
+        id        INTEGER PRIMARY KEY,
+        dm_id     TEXT NOT NULL,
+        shop_id   INTEGER UNIQUE REFERENCES shops(id) ON DELETE CASCADE,
+        player_id INTEGER UNIQUE REFERENCES players(id),
+        CHECK ((shop_id IS NULL) != (player_id IS NULL))
+      );
+      ALTER TABLE price_changes ADD COLUMN shop_id INTEGER REFERENCES shops(id) ON DELETE CASCADE;  -- only in this shop; NULL = in all
+
+      CREATE TABLE restocks (               -- the weekly change was made for the week starting that Monday
+        week    TEXT PRIMARY KEY,           -- 'YYYY-MM-DD'
+        changed INTEGER NOT NULL            -- how many items' stock moved
+      );
+
+      -- trades can also come from a DM, who has no inventory, for a shop or not. The table is made again
+      -- because a column can't become optional.
+      CREATE TABLE new_trades (
+        id         INTEGER PRIMARY KEY,
+        from_id    INTEGER REFERENCES players(id),   -- the player who offers, or…
+        dm_id      TEXT,                             -- …the Discord id of the DM who does
+        to_id      INTEGER NOT NULL REFERENCES players(id),
+        shop_id    INTEGER REFERENCES shops(id) ON DELETE SET NULL,  -- a DM's trade that moves this shop's stock
+        chat_id    INTEGER REFERENCES chats(id) ON DELETE SET NULL,  -- the conversation it was agreed in
+        status     TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','accepted','declined','cancelled','expired')),
+        note       TEXT,
+        created_at TEXT NOT NULL,           -- ISO
+        ended_at   TEXT,                    -- ISO
+        CHECK ((from_id IS NULL) != (dm_id IS NULL))
+      );
+      INSERT INTO new_trades (id, from_id, to_id, status, note, created_at, ended_at)
+        SELECT id, from_id, to_id, status, note, created_at, ended_at FROM trades;
+      CREATE TABLE new_trade_items (
+        trade_id INTEGER NOT NULL REFERENCES new_trades(id) ON DELETE CASCADE,
+        side     TEXT NOT NULL CHECK (side IN ('give','want')),  -- seen by whoever made the offer
+        item_id  INTEGER NOT NULL REFERENCES items(id),
+        qty      INTEGER NOT NULL CHECK (qty > 0),
+        PRIMARY KEY (trade_id, side, item_id)
+      );
+      INSERT INTO new_trade_items SELECT trade_id, side, item_id, qty FROM trade_items;
+      DROP TABLE trade_items;
+      DROP TABLE trades;
+      ALTER TABLE new_trades RENAME TO trades;
+      ALTER TABLE new_trade_items RENAME TO trade_items;
+      CREATE INDEX trades_open ON trades(status, to_id);`,
+  },
+  {
+    version: 18,
+    name: 'multiclassing and level ups',
+    sql: `
+      CREATE TABLE character_classes (      -- a PC's classes, with the levels in each
+        character_id INTEGER NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+        class_id     INTEGER NOT NULL REFERENCES classes(id),
+        subclass_id  INTEGER REFERENCES classes(id),
+        level        INTEGER NOT NULL CHECK (level > 0),
+        PRIMARY KEY (character_id, class_id)
+      );
+      -- characters.level is the total. Levels not in a class yet are waiting for the player to pick one
+      UPDATE characters SET level = 1 WHERE level IS NULL AND class_id IS NOT NULL;
+      INSERT INTO character_classes (character_id, class_id, subclass_id, level)
+        SELECT id, class_id, subclass_id, level FROM characters WHERE class_id IS NOT NULL;
+      ALTER TABLE characters DROP COLUMN subclass_id;
+      ALTER TABLE characters DROP COLUMN class_id;
+      ALTER TABLE quests ADD COLUMN level_up INTEGER NOT NULL DEFAULT 0;  -- 1: everyone who came goes up a level when it's played`,
+  },
+  {
+    version: 19,
+    name: 'only a total level',
+    // the character sheets say how many levels each class has; the bot only needs the total
+    sql: 'ALTER TABLE character_classes DROP COLUMN level;',
+  },
 ];
 
 export function migrate(db) {
